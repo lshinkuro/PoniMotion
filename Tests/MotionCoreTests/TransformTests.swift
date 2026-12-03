@@ -26,3 +26,15 @@ final class TransformTests: XCTestCase {
         XCTAssertEqual(back.v(.rotationY, 0), 0)
     }
 }
+
+final class TextStyleTests: XCTestCase {
+    func testBoxAndLineSpacingGrowTheText() {
+        var l = Project.newLayer(.text, in: Project()); l.text = "a\nb"
+        let s = l.naturalSize
+        l.textBox = TextBox(on: true, padding: 20)
+        XCTAssertEqual(l.naturalSize.width, s.width + 40, accuracy: 0.5)
+        XCTAssertEqual(l.naturalSize.height, s.height + 40, accuracy: 1)
+        l.textBox.on = false; l.lineSpacing = 30
+        XCTAssertEqual(l.naturalSize.height, s.height + 30, accuracy: 1)
+    }
+}

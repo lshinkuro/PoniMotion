@@ -37,3 +37,48 @@ enum FilterPreset: String, CaseIterable {
         }
     }
 }
+
+/// One-click looks for text and shapes: colour, gradient, outline, 3D depth, box and glow together.
+enum StylePreset: String, CaseIterable {
+    case plain, gold3D, retro, longShadow, neon, outline, label, gradient, comic
+
+    var label: String {
+        switch self {
+        case .plain: "Polos"
+        case .gold3D: "Emas 3D"
+        case .retro: "Retro 3D"
+        case .longShadow: "Bayangan panjang"
+        case .neon: "Neon"
+        case .outline: "Garis saja"
+        case .label: "Label kotak"
+        case .gradient: "Gradasi"
+        case .comic: "Komik"
+        }
+    }
+
+    /// Replaces the layer's look; glow/shadow effects from an earlier preset are dropped first, other effects stay.
+    func apply(to l: inout Layer) {
+        l.fill = Fill(); l.stroke = Stroke(); l.depth = Depth(); l.textBox = TextBox()
+        l.effects.removeAll { $0.kind == .glow || $0.kind == .dropShadow }
+        switch self {
+        case .plain: l.color = RGBA(1, 1, 1)
+        case .gold3D:
+            l.color = RGBA(0.95, 0.87, 0.66); l.fill = Fill(kind: .linear, color2: RGBA(0.72, 0.54, 0.25), angle: 90)
+            l.depth = Depth(amount: 18, angle: 60, color: RGBA(0.36, 0.24, 0.1))
+        case .retro:
+            l.color = RGBA(1, 0.95, 0.85); l.depth = Depth(amount: 14, angle: 45, color: RGBA(0.89, 0.34, 0.18))
+        case .longShadow:
+            l.color = RGBA(1, 1, 1); l.depth = Depth(amount: 140, angle: 45, color: RGBA(0, 0, 0, 0.45), fade: true)
+        case .neon:
+            l.color = RGBA(0.35, 0.95, 1)
+            var g = Effect(kind: .glow); g.params["radius"] = Track(28); g.params["intensity"] = Track(1.6)
+            l.effects.append(g)
+        case .outline: l.color = RGBA(1, 1, 1, 0); l.stroke = Stroke(color: RGBA(1, 1, 1), width: 4)
+        case .label: l.color = RGBA(1, 1, 1); l.textBox = TextBox(on: true)
+        case .gradient: l.color = RGBA(1, 0.42, 0.62); l.fill = Fill(kind: .linear, color2: RGBA(0.55, 0.36, 0.96), angle: 0)
+        case .comic:
+            l.color = RGBA(1, 0.85, 0.1); l.stroke = Stroke(color: RGBA(0, 0, 0), width: 6)
+            l.depth = Depth(amount: 10, angle: 45, color: RGBA(0, 0, 0))
+        }
+    }
+}

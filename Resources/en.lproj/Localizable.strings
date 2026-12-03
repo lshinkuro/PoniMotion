@@ -338,3 +338,19 @@
 "Tebal 3D" = "3D Depth";
 "Bayangan panjang (memudar)" = "Long shadow (fades)";
 "Putar 3D X/Y ada di tab Transform." = "3D Rotate X/Y is in the Transform tab.";
+
+/* Style presets & text box */
+"Gaya cepat" = "Quick style";
+"Polos" = "Plain";
+"Emas 3D" = "Gold 3D";
+"Retro 3D" = "Retro 3D";
+"Bayangan panjang" = "Long shadow";
+"Neon" = "Neon";
+"Garis saja" = "Outline only";
+"Label kotak" = "Boxed label";
+"Gradasi" = "Gradient";
+"Komik" = "Comic";
+"Spasi baris" = "Line spacing";
+"Kotak latar" = "Background box";
+"Warna kotak" = "Box color";
+"Jarak tepi" = "Padding";

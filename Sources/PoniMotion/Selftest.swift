@@ -746,6 +746,15 @@ import MotionCore
             var fading = d.layers[0]; fading.depth.fade = true
             check(fading.depthSteps.last!.color.a < fading.depthSteps.first!.color.a, "long shadow fades")
         }
+        do { // style presets replace the look and never stack glows
+            var l = Project.newLayer(.text, in: Project())
+            StylePreset.neon.apply(to: &l); StylePreset.neon.apply(to: &l)
+            check(l.effects.filter { $0.kind == .glow }.count == 1, "neon preset adds one glow")
+            StylePreset.gold3D.apply(to: &l)
+            check(l.effects.isEmpty && l.depth.amount > 0 && l.fill.kind == .linear, "gold 3D preset")
+            StylePreset.plain.apply(to: &l)
+            check(l.depth == Depth() && l.fill == Fill() && !l.textBox.on, "plain resets")
+        }
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt

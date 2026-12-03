@@ -189,6 +189,15 @@ struct InspectorView: View {
             }
             Card(title: "Style", icon: "paintpalette.fill") {
                 field("Nama") { TextField("", text: layerBinding(l, \.name, "name")) }
+                if ![.image, .group, .video, .audio].contains(l.kind) {
+                    field("Gaya cepat") {
+                        Menu(tr("Pilih…")) {
+                            ForEach(StylePreset.allCases, id: \.self) { p in
+                                Button(tr(p.label)) { editor.edit { d in if let i = d.layers.firstIndex(where: { $0.id == l.id }) { p.apply(to: &d.layers[i]) } } }
+                            }
+                        }
+                    }
+                }
                 if l.kind == .text {
                     field("Teks") { TextField("", text: layerBinding(l, \.text, "text"), axis: .vertical).lineLimit(1...5) }
                     field("Font") {
@@ -208,6 +217,13 @@ struct InspectorView: View {
                         .pickerStyle(.segmented).labelsHidden()
                     }
                     number("Spasi huruf", l, \.tracking, -20...100)
+                    if l.text.contains("\n") { number("Spasi baris", l, \.lineSpacing, -50...200) }
+                    Toggle(tr("Kotak latar"), isOn: layerBinding(l, \.textBox.on, "textBox")).toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
+                    if l.textBox.on {
+                        field("Warna kotak") { colorPicker(l.textBox.color, key: "box") { c in set(l, \.textBox.color, c) }; Spacer() }
+                        number("Jarak tepi", l, \.textBox.padding, 0...200)
+                        number("Sudut", l, \.textBox.radius, 0...200)
+                    }
                 } else if l.kind == .path {
                     Toggle(tr("Path tertutup"), isOn: layerBinding(l, \.closed, "closed")).toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
                     HStack {

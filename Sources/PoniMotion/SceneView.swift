@@ -218,7 +218,7 @@ struct LayerView: View {
             attr[cut...].foregroundColor = .clear
         }
         func line() -> some View {
-            Text(attr).font(font).tracking(layer.tracking).multilineTextAlignment(align.0).fixedSize()
+            Text(attr).font(font).tracking(layer.tracking).lineSpacing(layer.lineSpacing).multilineTextAlignment(align.0).fixedSize()
         }
         let w = layer.stroke.width
         return ZStack {
@@ -233,6 +233,10 @@ struct LayerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align.1)
         .padding(.horizontal, w)
+        .padding(layer.textBox.on ? layer.textBox.padding : 0)
+        .background {
+            if layer.textBox.on { RoundedRectangle(cornerRadius: layer.textBox.radius, style: .continuous).fill(Color(layer.textBox.color)) }
+        }
     }
 }
 

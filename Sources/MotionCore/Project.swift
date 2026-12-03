@@ -46,6 +46,17 @@ public struct Depth: Codable, Hashable {
     }
 }
 
+/// Rounded box behind a text layer (caption / label look).
+public struct TextBox: Codable, Hashable {
+    public var on = false
+    public var color = RGBA(0, 0, 0, 0.65)
+    public var padding = 24.0
+    public var radius = 16.0
+    public init(on: Bool = false, color: RGBA = RGBA(0, 0, 0, 0.65), padding: Double = 24, radius: Double = 16) {
+        self.on = on; self.color = color; self.padding = padding; self.radius = radius
+    }
+}
+
 public enum TextAlign: String, Codable, CaseIterable { case leading, center, trailing }
 
 public struct Layer: Codable, Identifiable, Equatable {
@@ -92,6 +103,8 @@ public struct Layer: Codable, Identifiable, Equatable {
     public var flipX = false, flipY = false
     public var blurFill = false // video/image: blurred copy of itself fills the canvas behind it
     public var depth = Depth()
+    public var lineSpacing = 0.0 // text: extra px between lines
+    public var textBox = TextBox()
 
     public func v(_ p: Prop, _ t: Double) -> Double { tracks[p]?.value(at: t) ?? p.fallback }
 
@@ -143,7 +156,9 @@ public struct Layer: Codable, Identifiable, Equatable {
             return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attr), nil, nil, nil)
         }.max() ?? 0
         let lineHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
-        return CGSize(width: ceil(w) + 4 + 2 * stroke.width, height: ceil(lineHeight * Double(lines.count)) + 2 * stroke.width)
+        let pad = textBox.on ? 2 * textBox.padding : 0
+        return CGSize(width: ceil(w) + 4 + 2 * stroke.width + pad,
+                      height: ceil(lineHeight * Double(lines.count) + lineSpacing * Double(lines.count - 1)) + 2 * stroke.width + pad)
     }
 
     /// Procedural shake from enabled Goyang (wiggle) effects.
@@ -257,6 +272,7 @@ extension Layer {
         transitionOut = try c.decodeIfPresent(Transition.self, forKey: .transitionOut)
         flipX = try get(.flipX, flipX); flipY = try get(.flipY, flipY); blurFill = try get(.blurFill, blurFill)
         depth = try get(.depth, depth)
+        lineSpacing = try get(.lineSpacing, lineSpacing); textBox = try get(.textBox, textBox)
     }
 }
 
