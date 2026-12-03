@@ -534,7 +534,7 @@ struct AIPanel: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             Text(story ? "Ceritakan topiknya. AI menulis naskah per adegan, lalu app membuat suara narasi, teks, ikon, peta, angka berjalan, dan foto."
-                       : "Ceritakan animasi yang kamu mau. AI membuat layer, keyframe, dan efeknya.").font(.callout).foregroundStyle(.secondary)
+                       : "Ceritakan animasi yang kamu mau. AI membuat layer, keyframe, dan efeknya. Tanpa suara narasi — pilih Cerita & Infografis untuk narasi.").font(.callout).foregroundStyle(.secondary)
             TextEditor(text: $prompt)
                 .font(.body).scrollContentBackground(.hidden)
                 .padding(8).frame(height: 120)

@@ -180,7 +180,7 @@
 "Grup" = "Group";
 "Pudar" = "Fade";
 "Animasi AI" = "AI Animation";
-"Ceritakan animasi yang kamu mau. AI membuat layer, keyframe, dan efeknya." = "Describe the animation you want. The AI builds the layers, keyframes and effects.";
+"Ceritakan animasi yang kamu mau. AI membuat layer, keyframe, dan efeknya. Tanpa suara narasi — pilih Cerita & Infografis untuk narasi." = "Describe the animation you want. The AI builds the layers, keyframes and effects. No voice-over — pick Story & Infographic for narration.";
 "Ganti semua layer" = "Replace all layers";
 "Tambahkan ke proyek" = "Add to project";
 "Membuat…" = "Creating…";
