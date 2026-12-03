@@ -3,7 +3,7 @@ import XCTest
 
 final class ModelTests: XCTestCase {
     func testEffectCatalog() {
-        XCTAssertEqual(EffectKind.allCases.count, 31)
+        XCTAssertEqual(EffectKind.allCases.count, 37)
         for k in EffectKind.allCases {
             let e = Effect(kind: k)
             XCTAssertTrue(e.enabled)

@@ -428,3 +428,34 @@
 "Mundur" = "Backward";
 "Dari tengah" = "From centre";
 "Acak" = "Random";
+
+/* Stickers, idle motion, trend styles */
+"Napas" = "Breathe";
+"Lompat" = "Hop";
+"Ayun" = "Sway";
+"Melayang" = "Float";
+"Jalan" = "Walk";
+"Gembung 3D" = "Puffy 3D";
+"Kedalaman" = "Depth";
+"Stiker" = "Stickers";
+"3D Clay" = "3D Clay";
+"Kartun" = "Cartoon";
+"Datar" = "Flat";
+"Clay / gembung" = "Clay / puffy";
+"Potongan kertas" = "Paper cutout";
+"Editorial grain" = "Editorial grain";
+"Voxel" = "Voxel";
+"Isometrik" = "Isometric";
+"Doodle papan tulis" = "Whiteboard doodle";
+"Stiker karakter & benda…" = "Character & object stickers…";
+"Cari (bahasa Inggris, mis. doctor, house, rocket)" = "Search (e.g. doctor, house, rocket)";
+"Gagal mengunduh stiker. Periksa koneksi internet." = "Couldn't download the sticker. Check your internet connection.";
+"Stiker dari Fluent Emoji oleh Microsoft (lisensi MIT)." = "Stickers from Fluent Emoji by Microsoft (MIT licence).";
+"Hapus latar (jadikan stiker)" = "Remove background (make a sticker)";
+"Membuang latar foto, menyisakan orang, hewan, atau benda di depan" = "Removes the photo's background, keeping the people, animals or objects in front";
+"Membesar-mengecil pelan seperti bernapas, supaya karakter terlihat hidup." = "Gently grows and shrinks as if breathing, so characters feel alive.";
+"Melompat-lompat di tempat terus-menerus." = "Keeps hopping in place.";
+"Berayun ke kiri-kanan seperti bandul. Geser titik jangkar ke bawah supaya berayun dari kaki." = "Swings left and right like a pendulum. Move the anchor down to swing from the feet.";
+"Melayang naik-turun pelan seperti balon." = "Drifts gently up and down like a balloon.";
+"Langkah jalan: naik-turun kecil sambil miring bergantian. Gabungkan dengan gerak posisi." = "Walking steps: small bobs with an alternating tilt. Combine with position motion.";
+"Membuat bentuk, teks, atau ikon terlihat menggembung seperti lempung atau balon (claymorphism)." = "Makes shapes, text or icons look inflated like clay or a balloon (claymorphism).";

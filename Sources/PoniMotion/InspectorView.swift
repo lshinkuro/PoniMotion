@@ -184,6 +184,10 @@ struct InspectorView: View {
                         Toggle(tr("Balik ↕"), isOn: layerBinding(l, \.flipY, "flipY"))
                     }
                     Toggle(tr("Latar blur (isi kanvas)"), isOn: layerBinding(l, \.blurFill, "blurFill"))
+                    if let data = l.imageData, l.symbol == nil {
+                        Button(tr("Hapus latar (jadikan stiker)")) { editor.cutOut(l.id, data) }
+                            .help(tr("Membuang latar foto, menyisakan orang, hewan, atau benda di depan"))
+                    }
                 }
                 .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
             }

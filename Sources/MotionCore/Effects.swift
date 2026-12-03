@@ -20,16 +20,18 @@ public enum EffectKind: String, Codable, CaseIterable {
     case chromaKey
     case twirl, bulge, kaleidoscope
     case wiggle, repeater
+    case breathe, hop, sway, float, walk
+    case puffy
 
     public var category: EffectCategory {
         switch self {
         case .gaussianBlur, .directionalBlur, .zoomBlur, .sharpen: .blur
         case .brightnessContrast, .hueSaturation, .exposure, .vibrance, .tint, .blackWhite, .invert, .posterize, .threshold: .color
-        case .glow, .dropShadow, .outline, .pixelate, .vignette, .noise, .edges, .rgbSplit, .glitch, .shine, .halftone: .stylize
+        case .glow, .dropShadow, .outline, .pixelate, .vignette, .noise, .edges, .rgbSplit, .glitch, .shine, .halftone, .puffy: .stylize
         case .gradientOverlay: .color
         case .chromaKey: .keying
         case .twirl, .bulge, .kaleidoscope: .distort
-        case .wiggle, .repeater: .motion
+        case .wiggle, .repeater, .breathe, .hop, .sway, .float, .walk: .motion
         }
     }
 
@@ -67,6 +69,12 @@ public enum EffectKind: String, Codable, CaseIterable {
         case .bulge: "Gembung"
         case .wiggle: "Goyang"
         case .repeater: "Gandakan"
+        case .breathe: "Napas"
+        case .hop: "Lompat"
+        case .sway: "Ayun"
+        case .float: "Melayang"
+        case .walk: "Jalan"
+        case .puffy: "Gembung 3D"
         }
     }
 
@@ -107,6 +115,12 @@ public enum EffectKind: String, Codable, CaseIterable {
         case .repeater: [ParamSpec("copies", "Jumlah", 1...50, 5), ParamSpec("offsetX", "Geser X", -1000...1000, 80),
                          ParamSpec("offsetY", "Geser Y", -1000...1000, 0), ParamSpec("rotation", "Rotasi", -180...180, 0),
                          ParamSpec("scale", "Skala", 0.1...2, 1), ParamSpec("opacityStep", "Pudar", 0...1, 0)]
+        case .breathe: [ParamSpec("speed", "Kecepatan", 0...5, 0.5), ParamSpec("amount", "Jumlah", 0...0.5, 0.05)]
+        case .hop: [ParamSpec("speed", "Kecepatan", 0...5, 1.5), ParamSpec("height", "Tinggi", 0...400, 40)]
+        case .sway: [ParamSpec("speed", "Kecepatan", 0...5, 0.5), ParamSpec("angle", "Sudut", 0...90, 8)]
+        case .float: [ParamSpec("speed", "Kecepatan", 0...5, 0.3), ParamSpec("distance", "Jarak", 0...300, 20)]
+        case .walk: [ParamSpec("speed", "Kecepatan", 0...6, 2), ParamSpec("height", "Tinggi", 0...200, 14), ParamSpec("angle", "Sudut", 0...30, 5)]
+        case .puffy: [ParamSpec("radius", "Kedalaman", 1...200, 60), ParamSpec("intensity", "Intensitas", 0...1, 0.6)]
         }
     }
 
@@ -140,6 +154,21 @@ public struct Effect: Codable, Equatable, Identifiable {
     }
 }
 
+extension Effect {
+    /// The idle ("alive") motion of this effect at layer-local time `t`: offset, extra rotation (degrees) and scale factor.
+    func idle(_ t: Double) -> (dx: Double, dy: Double, rot: Double, scale: Double) {
+        let f = v("speed", t), w = 2 * Double.pi * f * t
+        switch kind {
+        case .breathe: return (0, 0, 0, 1 + v("amount", t) * sin(w))
+        case .hop: return (0, -v("height", t) * abs(sin(w / 2)), 0, 1)
+        case .sway: return (0, 0, v("angle", t) * sin(w), 1)
+        case .float: let d = v("distance", t); return (d * 0.5 * sin(w * 0.7 + 1), d * sin(w), 2 * sin(w * 0.5), 1)
+        case .walk: return (0, -v("height", t) * abs(sin(w / 2)), v("angle", t) * sin(w / 2), 1)
+        default: return (0, 0, 0, 1)
+        }
+    }
+}
+
 /// Smooth deterministic noise in -1…1 (cosine-interpolated hashed values), for wiggle.
 func smoothNoise(_ x: Double, seed: Double) -> Double {
     func hash(_ i: Double) -> Double {
@@ -153,5 +182,5 @@ func smoothNoise(_ x: Double, seed: Double) -> Double {
 
 extension EffectKind {
     /// Effects that change where/how often the layer is drawn rather than its pixels.
-    public var isTransform: Bool { self == .wiggle || self == .repeater }
+    public var isTransform: Bool { category == .motion }
 }

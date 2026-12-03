@@ -41,6 +41,7 @@ enum FilterPreset: String, CaseIterable {
 /// One-click looks for text and shapes: colour, gradient, outline, 3D depth, box and glow together.
 enum StylePreset: String, CaseIterable {
     case plain, gold3D, retro, longShadow, neon, outline, label, gradient, comic
+    case clay, paper, grain, voxel, isometric, doodle
 
     var label: String {
         switch self {
@@ -53,13 +54,25 @@ enum StylePreset: String, CaseIterable {
         case .label: "Label kotak"
         case .gradient: "Gradasi"
         case .comic: "Komik"
+        case .clay: "Clay / gembung"
+        case .paper: "Potongan kertas"
+        case .grain: "Editorial grain"
+        case .voxel: "Voxel"
+        case .isometric: "Isometrik"
+        case .doodle: "Doodle papan tulis"
         }
     }
 
-    /// Replaces the layer's look; glow/shadow effects from an earlier preset are dropped first, other effects stay.
+    /// Replaces the layer's look; effects an earlier preset adds are dropped first, other effects stay.
     func apply(to l: inout Layer) {
         l.fill = Fill(); l.stroke = Stroke(); l.depth = Depth(); l.textBox = TextBox()
-        l.effects.removeAll { $0.kind == .glow || $0.kind == .dropShadow }
+        l.effects.removeAll { [.glow, .dropShadow, .puffy, .noise, .pixelate].contains($0.kind) }
+        func fx(_ k: EffectKind, _ p: [String: Double]) {
+            var e = Effect(kind: k)
+            for (id, v) in p { e.params[id] = Track(v) }
+            l.effects.append(e)
+        }
+        func still(_ p: Prop, _ v: Double) { if l.tracks[p]?.keys.isEmpty ?? true { l.tracks[p] = Track(v) } } // never wipes animation
         switch self {
         case .plain: l.color = RGBA(1, 1, 1)
         case .gold3D:
@@ -79,6 +92,23 @@ enum StylePreset: String, CaseIterable {
         case .comic:
             l.color = RGBA(1, 0.85, 0.1); l.stroke = Stroke(color: RGBA(0, 0, 0), width: 6)
             l.depth = Depth(amount: 10, angle: 45, color: RGBA(0, 0, 0))
+        case .clay:
+            l.color = RGBA(0.98, 0.7, 0.6)
+            let size = l.kind == .text ? l.fontSize * 0.5 : min(l.width, l.height) // puffiness has to fit inside the strokes
+            fx(.puffy, ["radius": min(max(size * 0.15, 4), 200)]); fx(.dropShadow, ["distance": 18, "angle": 70, "blur": 30, "opacity": 0.3])
+        case .paper:
+            fx(.dropShadow, ["distance": 6, "angle": 70, "blur": 8, "opacity": 0.35]); fx(.noise, ["amount": 0.08])
+        case .grain:
+            fx(.noise, ["amount": 0.35])
+        case .voxel:
+            fx(.pixelate, ["size": 20]); l.depth = Depth(amount: 16, angle: 45, color: RGBA(0, 0, 0, 0.5))
+        case .isometric:
+            // the classic isometric projection: squash, shear 30°, turn −30°, with the side extruded downwards
+            still(.scaleY, 0.866); still(.skewX, 30); still(.rotation, -30)
+            l.depth = Depth(amount: 24, angle: 90, color: RGBA(0, 0, 0, 0.45))
+        case .doodle:
+            l.color = RGBA(0.1, 0.1, 0.12)
+            if l.kind == .text { l.fontName = "Marker Felt" }
         }
     }
 }

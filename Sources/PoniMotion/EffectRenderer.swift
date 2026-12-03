@@ -205,7 +205,28 @@ import MotionCore
         case .kaleidoscope:
             return img.applyingFilter("CIKaleidoscope", parameters: ["inputCount": Int(v("count")), kCIInputCenterKey: center,
                                                                     kCIInputAngleKey: v("angle") * .pi / 180])
-        case .wiggle, .repeater:
+        case .puffy:
+            // inflated look: a height field from the layer's shape, lit from the top left, kept inside the layer
+            let r = v("radius"), d = max(r * 0.15, 1), k = v("intensity") * 8
+            let white = CIVector(x: 0, y: 0, z: 0, w: 1)
+            let mask = img.applyingFilter("CIColorMatrix", parameters: ["inputRVector": white, "inputGVector": white, "inputBVector": white,
+                                                                       "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": white])
+                .composited(over: CIImage(color: .black)).cropped(to: rect)
+            let h = mask.applyingFilter("CIHeightFieldFromMask", parameters: [kCIInputRadiusKey: r])
+                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: r * 0.3]).cropped(to: rect) // rounder than the linear ramp
+            // each point sees the height towards the bottom right (CISubtractBlendMode is background − input)
+            let ahead = h.clampedToExtent().transformed(by: CGAffineTransform(translationX: -d, y: d)).cropped(to: rect)
+            func gain(_ i: CIImage) -> CIImage {
+                i.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0),
+                                                              "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)])
+            }
+            let lit = gain(h.applyingFilter("CISubtractBlendMode", parameters: [kCIInputBackgroundImageKey: ahead]))
+            let dark = gain(ahead.applyingFilter("CISubtractBlendMode", parameters: [kCIInputBackgroundImageKey: h]))
+                .applyingFilter("CIColorInvert")
+            return lit.applyingFilter("CIScreenBlendMode", parameters: [kCIInputBackgroundImageKey: img])
+                .applyingFilter("CIMultiplyBlendMode", parameters: [kCIInputBackgroundImageKey: dark])
+                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: img])
+        case .wiggle, .repeater, .breathe, .hop, .sway, .float, .walk:
             return img
         }
     }

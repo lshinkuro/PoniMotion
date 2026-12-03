@@ -163,12 +163,13 @@ public struct Layer: Codable, Identifiable, Equatable {
                       height: ceil(lineHeight * Double(lines.count) + lineSpacing * Double(lines.count - 1)) + 2 * stroke.width + pad)
     }
 
-    /// Procedural shake from enabled Goyang (wiggle) effects.
-    public func wiggle(at t: Double) -> (dx: Double, dy: Double, rot: Double) {
-        effects.filter { $0.enabled && $0.kind == .wiggle }.reduce((0.0, 0.0, 0.0)) { acc, e in
+    /// Procedural motion from enabled Goyang (wiggle) and idle effects (napas, lompat, ...); idle runs from the layer's start.
+    public func wiggle(at t: Double) -> (dx: Double, dy: Double, rot: Double, scale: Double) {
+        effects.filter { $0.enabled && $0.kind.isTransform && $0.kind != .repeater }.reduce((0.0, 0.0, 0.0, 1.0)) { acc, e in
+            guard e.kind == .wiggle else { let m = e.idle(t - inPoint); return (acc.0 + m.dx, acc.1 + m.dy, acc.2 + m.rot, acc.3 * m.scale) }
             let x = t * e.v("frequency", t), seed = e.v("seed", t), pos = e.v("position", t)
             return (acc.0 + pos * smoothNoise(x, seed: seed), acc.1 + pos * smoothNoise(x, seed: seed + 17),
-                    acc.2 + e.v("rotation", t) * smoothNoise(x, seed: seed + 31))
+                    acc.2 + e.v("rotation", t) * smoothNoise(x, seed: seed + 31), acc.3)
         }
     }
 
@@ -177,7 +178,7 @@ public struct Layer: Codable, Identifiable, Equatable {
         let s = naturalSize, w = wiggle(at: t)
         let flip = CGAffineTransform(a: flipX ? -1 : 1, b: 0, c: 0, d: flipY ? -1 : 1, tx: flipX ? s.width : 0, ty: flipY ? s.height : 0)
         return flip.concatenating(CGAffineTransform(translationX: -v(.anchorX, t) * s.width, y: -v(.anchorY, t) * s.height))
-            .concatenating(CGAffineTransform(scaleX: v(.scale, t) * v(.scaleX, t), y: v(.scale, t) * v(.scaleY, t)))
+            .concatenating(CGAffineTransform(scaleX: v(.scale, t) * v(.scaleX, t) * w.scale, y: v(.scale, t) * v(.scaleY, t) * w.scale))
             .concatenating(CGAffineTransform(a: 1, b: tan(clampSkew(v(.skewY, t))), c: tan(clampSkew(v(.skewX, t))), d: 1, tx: 0, ty: 0))
             .concatenating(CGAffineTransform(rotationAngle: (v(.rotation, t) + w.rot) * .pi / 180))
             .concatenating(CGAffineTransform(translationX: v(.x, t) + w.dx, y: v(.y, t) + w.dy))

@@ -76,7 +76,7 @@ struct EffectBrowser: View {
                     if let img = EffectPreviews.image(k) {
                         Image(decorative: img, scale: 1).resizable().scaledToFit().padding(4)
                     }
-                    if k == .wiggle { Image(systemName: "waveform.path").font(.system(size: 22)).foregroundStyle(.white.opacity(0.8)) }
+                    if k.isTransform && k != .repeater { Image(systemName: "waveform.path").font(.system(size: 22)).foregroundStyle(.white.opacity(0.8)) }
                 }
                 .frame(height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -239,6 +239,12 @@ extension EffectKind {
         case .kaleidoscope: "Mencerminkan bagian tengah berulang-ulang seperti kaleidoskop."
         case .wiggle: "Menggoyang posisi dan rotasi secara acak terus-menerus, tanpa keyframe."
         case .repeater: "Menggandakan layer berkali-kali dengan geser, putar, skala, dan pudar bertahap."
+        case .breathe: "Membesar-mengecil pelan seperti bernapas, supaya karakter terlihat hidup."
+        case .hop: "Melompat-lompat di tempat terus-menerus."
+        case .sway: "Berayun ke kiri-kanan seperti bandul. Geser titik jangkar ke bawah supaya berayun dari kaki."
+        case .float: "Melayang naik-turun pelan seperti balon."
+        case .walk: "Langkah jalan: naik-turun kecil sambil miring bergantian. Gabungkan dengan gerak posisi."
+        case .puffy: "Membuat bentuk, teks, atau ikon terlihat menggembung seperti lempung atau balon (claymorphism)."
         }
     }
 }

@@ -58,3 +58,22 @@ final class WorkAreaTests: XCTestCase {
         XCTAssertEqual(t.layers[0].v(.x, 2), a.v(.x, 5), accuracy: 1e-9) // same picture at the same moment
     }
 }
+
+final class IdleTests: XCTestCase {
+    func testIdleMotionsLoopFromLayerStart() {
+        var l = Project.newLayer(.rectangle, in: Project())
+        l.inPoint = 2
+        l.effects = [Effect(kind: .hop)] // speed 1.5, height 40: on the ground at the start, airborne between steps
+        XCTAssertEqual(l.wiggle(at: 2).dy, 0, accuracy: 1e-9)
+        XCTAssertEqual(l.wiggle(at: 2 + 1 / 3).dy, -40, accuracy: 1e-9)
+        XCTAssertEqual(l.wiggle(at: 2 + 2 / 3).dy, 0, accuracy: 1e-9)
+        l.effects = [Effect(kind: .breathe)] // speed 0.5, amount 0.05: biggest a quarter period in
+        XCTAssertEqual(l.wiggle(at: 2.5).scale, 1.05, accuracy: 1e-9)
+        l.effects = [Effect(kind: .sway), Effect(kind: .walk)]
+        XCTAssertNotEqual(l.wiggle(at: 2.3).rot, 0)
+        var off = Effect(kind: .hop); off.enabled = false
+        l.effects = [off, Effect(kind: .repeater)]
+        XCTAssertEqual(l.wiggle(at: 2.3).dy, 0)
+        XCTAssertEqual(l.wiggle(at: 2.3).scale, 1)
+    }
+}

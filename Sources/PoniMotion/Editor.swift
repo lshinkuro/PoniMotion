@@ -14,6 +14,7 @@ import MotionCore
     var penMode = false { didSet { if !penMode { penPoints = [] } } }
     var showingWebImages = false
     var showingIcons = false
+    var showingStickers = false
     var penPoints: [PathPoint] = [] // canvas space, while drawing a path
 
     /// Ends the pen: ≥2 points become a path layer (closed when the last click hit the first point).
@@ -81,6 +82,24 @@ import MotionCore
         l.color = RGBA(0.92, 0.81, 0.58)
         edit { $0.layers.append(l) }
         selection = l.id
+    }
+
+    /// A character or object from the sticker library, as an image layer.
+    func addSticker(_ png: Data, name: String) {
+        var l = Project.newLayer(.image, in: doc)
+        l.name = name; l.imageData = png; l.width = 400; l.height = 400
+        edit { $0.layers.append(l) }
+        selection = l.id
+    }
+
+    /// Replaces an image layer's picture with its cut-out foreground, keeping the layer's height.
+    func cutOut(_ id: UUID, _ data: Data) {
+        guard let png = Cutout.removeBackground(data), let rep = NSBitmapImageRep(data: png) else { NSSound.beep(); return }
+        edit { d in
+            guard let i = d.layers.firstIndex(where: { $0.id == id }) else { return }
+            d.layers[i].imageData = png
+            d.layers[i].width = d.layers[i].height * Double(rep.pixelsWide) / Double(max(rep.pixelsHigh, 1))
+        }
     }
 
     /// Extra layers picked with ⌘-click in the layer list (for grouping and deleting several).

@@ -128,6 +128,7 @@ struct AddLayerButtons: View {
         Button("Gambar / Video / Audio…") { pickMedia(into: editor) }.keyboardShortcut("i")
         Button("Gambar dari internet…") { editor.showingWebImages = true }.keyboardShortcut("i", modifiers: [.command, .shift])
         Button("Ikon…") { editor.showingIcons = true }.keyboardShortcut("k", modifiers: [.command, .shift])
+        Button("Stiker karakter & benda…") { editor.showingStickers = true }.keyboardShortcut("j", modifiers: [.command, .shift])
     }
 }
 

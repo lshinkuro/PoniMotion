@@ -16,9 +16,9 @@ struct AISpec: Codable {
         var keyframes: [KF]
         var effects: [FX]
         // look (optional so older replies and fixtures still decode; the schema requires them)
-        var style, font, strokeColor, depthColor, blend, transitionIn, transitionOut, letterAnimation, letterOrder: String?
+        var style, font, strokeColor, depthColor, blend, transitionIn, transitionOut, letterAnimation, letterOrder, stickerStyle: String?
         var strokeWidth, depth, gradientAngle, sides, letterSpacing, transitionDuration: Double?
-        var textBox: Bool?
+        var textBox, cutout: Bool?
     }
     struct Scene: Codable { var narration: String; var duration: Double }
     /// "Edit this project" mode: a change to a layer that already exists, addressed by its short id.
@@ -32,7 +32,7 @@ struct AISpec: Codable {
     var edits: [Edit]?   // edit mode: changes to existing layers, applied before `layers` are added
 
     static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image]
-    static let pictureKinds = ["image", "icon", "map"] // all become image layers
+    static let pictureKinds = ["image", "icon", "map", "sticker"] // all become image layers
     static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter, .volume]
     static let editActions = ["update", "delete", "split"]
     static let editFields = ["name", "text", "color", "fontSize", "x", "y", "scale", "rotation", "rotationX", "rotationY", "opacity",
@@ -52,6 +52,10 @@ struct AISpec: Codable {
     @MainActor func fetchImages(canvas: CGSize = CGSize(width: 1080, height: 1080)) async -> [Int: Data] {
         var out: [Int: Data] = [:] // icons need nothing fetched: they become vector symbol layers in `apply`
         let dark = AISpec.rgba(background).map { $0.r + $0.g + $0.b < 1.5 } ?? true
+        for (i, l) in layers.enumerated() where l.kind == "sticker" {
+            let style = l.stickerStyle.flatMap(Stickers.Style.init(rawValue:)) ?? .clay
+            if let item = Stickers.find(l.text) { out[i] = try? await Stickers.png(item, style) }
+        }
         for (i, l) in layers.enumerated() where l.kind == "map" && !l.text.isEmpty {
             let w = l.width.isFinite ? min(max(l.width, 200), 2000) : canvas.width, h = l.height.isFinite ? min(max(l.height, 200), 2000) : canvas.height
             out[i] = await StoryVisuals.map(l.text, size: CGSize(width: w, height: h), dark: dark)
@@ -59,7 +63,10 @@ struct AISpec: Codable {
         return await withTaskGroup(of: (Int, Data?).self) { g in
             for (i, l) in layers.enumerated() where l.kind == "image" && !l.text.isEmpty {
                 g.addTask {
-                    for r in (try? await WebImage.search(l.text, count: 5)) ?? [] { if let d = try? await r.download() { return (i, d) } }
+                    for r in (try? await WebImage.search(l.text, count: 5)) ?? [] {
+                        // a cut-out that finds nothing in front falls back to the whole photo
+                        if let d = try? await r.download() { return (i, l.cutout == true ? Cutout.removeBackground(d) ?? d : d) }
+                    }
                     return (i, nil)
                 }
             }
@@ -261,7 +268,8 @@ struct AISpec: Codable {
         let transitions = ["none"] + TransitionKind.allCases.map(\.rawValue)
         layer["transitionIn"] = ["type": "string", "enum": transitions]; layer["transitionOut"] = ["type": "string", "enum": transitions]
         layer["strokeColor"] = str; layer["depthColor"] = str
-        layer["textBox"] = ["type": "boolean"]
+        layer["textBox"] = ["type": "boolean"]; layer["cutout"] = ["type": "boolean"]
+        layer["stickerStyle"] = ["type": "string", "enum": Stickers.Style.allCases.map(\.rawValue)]
         layer["letterAnimation"] = ["type": "string", "enum": LetterAnimation.Kind.allCases.map(\.rawValue)]
         layer["letterOrder"] = ["type": "string", "enum": LetterAnimation.Order.allCases.map(\.rawValue)]
         let change = obj(["field": ["type": "string", "enum": editFields], "number": num, "text": str])
@@ -378,6 +386,12 @@ enum AIClient {
         Use photos when they make the scene richer (backgrounds, products, places); add a dark overlay or shapes so text stays readable.
         Kind "icon" is an SF Symbol: put its exact name in `text` (e.g. "water.waves", "house.fill", "person.3.fill",
         "exclamationmark.triangle.fill", "building.2.fill", "heart.fill", "globe.asia.australia.fill") and its colour in `color`; it fits the box.
+        Kind "sticker" is a full-colour illustration of a person, animal, building, vehicle, food or object (Microsoft Fluent Emoji):
+        put its English emoji name in `text` (e.g. "Woman teacher", "Man firefighter", "Ambulance", "House", "Water wave", "Money bag",
+        "Rocket", "Brain", "Hospital", "Cat") and its look in `stickerStyle`: clay (soft 3D clay, default), cartoon, flat, or line
+        (black doodle lines, for whiteboard style). Stickers are the characters and props that make an infographic feel alive —
+        prefer them over icons for people and objects; keep one stickerStyle per video. Give characters idle motion effects.
+        For image layers, `cutout` true removes the photo's background (keeps the person or object in front, like a sticker).
         Kind "map" shows an Apple map of a place with a pin at its centre: put the place in `text` (e.g. "Banda Aceh, Indonesia").
         Counters: a text layer whose `text` contains {n} (whole number) or {n1} (one decimal) shows the `counter` property —
         animate `counter` from 0 to the number, e.g. text "{n} jiwa" with counter keyframes 0 → 230000.
@@ -390,6 +404,16 @@ enum AIClient {
         `transitionIn`/`transitionOut` (+ `transitionDuration` s) are entrance/exit transitions on top of keyframes.
         `letterAnimation` animates text letter by letter from the layer's inPoint (fade, rise, drop, slide, pop, blur, spin; wave keeps
         letters bobbing) in `letterOrder` (forward, backward, center, random) — great for titles; use "none" for plain text.
+        Idle motion effects keep things alive without keyframes (they loop from the layer's inPoint): breathe (gentle scale),
+        hop (jumping), sway (pendulum rotation), float (balloon drift), walk (steps: pair it with x keyframes to walk across),
+        wiggle (random shake). puffy makes shapes, text and icons look inflated like clay or a balloon.
+        Visual styles — pick one per video and keep it consistent:
+        3D clay / claymorphism: pastel palette, clay stickers, style "clay" on shapes, text and icons, rounded corners, soft shadows.
+        Paper cutout: layered flat shapes in warm paper colours with style "paper", stickers in "flat", slight rotations.
+        Isometric: style "isometric" on shapes (tiles, blocks, platforms) arranged as a diorama, flat or clay stickers on top.
+        Editorial grain / retro collage: muted vintage palette, cut-out photos (`cutout`), style "grain", halftone effect, serif fonts.
+        Whiteboard doodle: white background, "line" stickers, style "doodle", text revealed with `reveal` as if handwritten.
+        Voxel: style "voxel" on shapes and icons, bright game colours. Puffy 3D: style "clay" on big text.
         rotationX / rotationY tilt a layer in 3D with perspective (degrees, e.g. a card flip 0 → 180, or a slight 15–30° tilt for depth).
         Animate with keyframes (a property's keyframes override its static value). Use easing to make motion feel alive:
         back/elastic/bounce for pops, easyEase for smooth moves. Keep important content inside the canvas.

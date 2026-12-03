@@ -854,7 +854,7 @@ import MotionCore
                       "ai look fields applied and clamped")
             } else { check(false, "ai spec with look fields decodes") }
             let schemaKeys = ((AISpec.schema["properties"] as? [String: Any])?["layers"] as? [String: Any]).flatMap { ($0["items"] as? [String: Any])?["required"] as? [String] } ?? []
-            check(schemaKeys.contains("style") && schemaKeys.contains("depth") && schemaKeys.contains("font"), "schema asks for the look fields")
+            check(schemaKeys.contains("style") && schemaKeys.contains("depth") && schemaKeys.contains("font") && schemaKeys.contains("stickerStyle") && schemaKeys.contains("cutout"), "schema asks for the look fields")
         }
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("skill-\(UUID())")
@@ -947,6 +947,40 @@ import MotionCore
         let garbage = dir.appendingPathComponent("garbage.ponimotion")
         try? Data("bukan project".utf8).write(to: garbage)
         check((try? open(garbage)) == nil, "open garbage throws")
+
+        // stickers: catalogue parses, lookups find people and objects, URLs point at the right files; AI stickers become pictures
+        check(Stickers.items.count > 1500 && Stickers.items.allSatisfy { !$0.name.isEmpty && !$0.base.contains(" ") }, "sticker catalogue parses")
+        check(Stickers.find("MAN FIREFIGHTER")?.name == "Man firefighter" && Stickers.find("firefighter") != nil && Stickers.find("zzqx") == nil, "sticker lookup")
+        if let ff = Stickers.find("Man firefighter"), let house = Stickers.find("House") {
+            check(Stickers.url(ff, .clay).absoluteString.hasSuffix("/assets/Man%20firefighter/Default/3D/man_firefighter_3d_default.png")
+                  && Stickers.url(house, .line).absoluteString.hasSuffix("/assets/House/High%20Contrast/house_high_contrast.svg"), "sticker urls")
+        }
+        do {
+            let json = ##"{"summary":"","duration":3,"background":"#000000","scenes":[],"edits":[],"layers":[{"name":"s","kind":"sticker","stickerStyle":"cartoon","cutout":false,"text":"Cat","fontSize":0,"x":500,"y":500,"width":300,"height":300,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[{"kind":"hop","params":[]}]}]}"##
+            if let spec = try? JSONDecoder().decode(AISpec.self, from: Data(json.utf8)) {
+                let e = Editor(); spec.apply(to: e, replace: true, images: [0: try! Data(contentsOf: png(200, 100))])
+                let l = e.doc.layers.first
+                check(l?.kind == .image && l?.imageData != nil && l?.width == 300 && l?.effects.first?.kind == .hop, "ai sticker becomes a picture with idle motion")
+            } else { check(false, "ai sticker spec decodes") }
+        }
+
+        // trend styles: clay inflates, isometric leaves animation alone
+        var styled = Project.newLayer(.rectangle, in: Project())
+        styled.tracks[.rotation] = Track(0); styled.tracks[.rotation]!.keys = [0: Key(value: 0), 1: Key(value: 90)]
+        StylePreset.isometric.apply(to: &styled)
+        check(styled.v(.rotation, 1) == 90 && styled.v(.skewX, 0) == 30 && styled.depth.amount > 0, "isometric keeps rotation keys")
+        StylePreset.clay.apply(to: &styled)
+        check(styled.effects.map(\.kind) == [.puffy, .dropShadow] && styled.depth.amount == 0, "clay replaces the previous look")
+
+        // puffyIsLitFromTopLeft: the inflated look is brighter on the top-left slope than the bottom-right one
+        var puff = Project()
+        puff.background = RGBA(0, 0, 0)
+        var blob = Project.newLayer(.ellipse, in: puff)
+        blob.width = 600; blob.height = 600; blob.color = RGBA(0.5, 0.5, 0.5)
+        blob.effects = [Effect(kind: .puffy)]
+        puff.layers = [blob]
+        let lit = pixel(puff, 960 - 260, 540), shade = pixel(puff, 960 + 260, 540)
+        check(lit.r > shade.r + 40 && pixel(puff, 960, 540).r > 100, "puffy shades a slope (\(lit.r) vs \(shade.r))")
 
         failures.forEach { print("FAIL: \($0)") }
         print(failures.isEmpty ? "selftest ok" : "selftest failed")

@@ -110,6 +110,7 @@ struct EditorView: View {
         .sheet(isPresented: $showAI) { AIPanel(editor: editor) }
         .sheet(isPresented: $editor.showingWebImages) { WebImagePicker(editor: editor) }
         .sheet(isPresented: $editor.showingIcons) { IconPicker(editor: editor) }
+        .sheet(isPresented: $editor.showingStickers) { StickerPicker(editor: editor) }
     }
 
     /// Advances real time while playing, looping over the work area (or the whole project).
