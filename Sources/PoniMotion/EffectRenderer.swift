@@ -22,6 +22,8 @@ import MotionCore
             case .glow: e.v("radius", t) * 3
             case .dropShadow: e.v("distance", t) + e.v("blur", t) * 3
             case .outline: e.v("width", t) + 2
+            case .rgbSplit: e.v("amount", t)
+            case .glitch: e.v("amount", t) * 1.3
             default: 0
             }
         }.reduce(0, +)
@@ -59,6 +61,7 @@ import MotionCore
         let kind: LayerKind, color: RGBA, text: String, fontSize: Double, fontName: String?, alignment: TextAlign, tracking: Double
         let cornerRadius: Double, width: Double, height: Double, sides: Int, innerRadius: Double, fill: Fill, stroke: Stroke, image: Data?
         let reveal: Int?
+        var lineSpacing = 0.0, textBox = TextBox()
     }
 
     /// A video frame changes every frame, so it is drawn at layer size without caching.
@@ -73,7 +76,8 @@ import MotionCore
         let s = l.naturalSize
         let key = ContentKey(kind: l.kind, color: l.color, text: l.text, fontSize: l.fontSize, fontName: l.fontName, alignment: l.alignment,
                              tracking: l.tracking, cornerRadius: l.cornerRadius, width: l.width, height: l.height, sides: l.sides,
-                             innerRadius: l.innerRadius, fill: l.fill, stroke: l.stroke, image: l.imageData, reveal: reveal)
+                             innerRadius: l.innerRadius, fill: l.fill, stroke: l.stroke, image: l.imageData, reveal: reveal,
+                             lineSpacing: l.lineSpacing, textBox: l.textBox)
         if let hit = rasters[key] { return hit }
         let r = ImageRenderer(content: LayerView(layer: l, reveal: reveal).frame(width: s.width, height: s.height))
         r.scale = 1
@@ -161,9 +165,60 @@ import MotionCore
         case .bulge:
             return img.applyingFilter("CIBumpDistortion", parameters: [kCIInputCenterKey: center, kCIInputRadiusKey: v("radius"),
                                                                       kCIInputScaleKey: v("scale")])
+        case .rgbSplit:
+            return split(img, v("amount"), v("angle"))
+        case .glitch:
+            // horizontal bands jump sideways a few times a second, with colour fringes
+            let n = max(Int(v("slices")), 1), h = rect.height / Double(n), step = (t * v("speed")).rounded(.down), a = v("amount")
+            func rnd(_ i: Int) -> Double { let s = sin((Double(i) * 12.9898 + step * 78.233)) * 43758.5453; return (s - s.rounded(.down)) * 2 - 1 }
+            var out = CIImage.empty()
+            for i in 0..<n {
+                let band = CGRect(x: rect.minX - a * 2, y: rect.minY + Double(i) * h, width: rect.width + a * 4, height: h)
+                let r = rnd(i), dx = abs(r) > 0.55 ? r * a : 0 // only some bands move
+                out = img.cropped(to: band).transformed(by: CGAffineTransform(translationX: dx, y: 0)).composited(over: out)
+            }
+            return split(out, a * 0.25, 0)
+        case .shine:
+            // a soft white band sweeping across, only on the layer's own pixels
+            let w = v("width"), p = (v("position") + t * v("speed")).truncatingRemainder(dividingBy: 1)
+            let band = CIFilter.gaussianGradient()
+            band.center = .init(x: 0, y: 0); band.radius = Float(w)
+            band.color0 = CIColor(red: 1, green: 1, blue: 1, alpha: v("intensity")); band.color1 = CIColor(red: 1, green: 1, blue: 1, alpha: 0)
+            let x = rect.minX - w + p * (rect.width + 2 * w)
+            let beam = band.outputImage!
+                .transformed(by: CGAffineTransform(scaleX: 1, y: 60).concatenating(CGAffineTransform(rotationAngle: -v("angle") * .pi / 180))
+                    .concatenating(CGAffineTransform(translationX: x, y: rect.midY)))
+                .cropped(to: rect).applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: img])
+            return beam.applyingFilter("CISourceAtopCompositing", parameters: [kCIInputBackgroundImageKey: img])
+        case .gradientOverlay:
+            let a = v("angle") * .pi / 180, r = max(rect.width, rect.height) / 2
+            let g = CIFilter.linearGradient()
+            g.point0 = CGPoint(x: center.x - cos(a) * r, y: center.y + sin(a) * r); g.point1 = CGPoint(x: center.x + cos(a) * r, y: center.y - sin(a) * r)
+            g.color0 = color("color1"); g.color1 = color("color2")
+            let tinted = g.outputImage!.cropped(to: rect).applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: img])
+            return mix(tinted, v("amount"))
+        case .halftone:
+            return img.applyingFilter("CIDotScreen", parameters: [kCIInputCenterKey: center, kCIInputWidthKey: v("size"),
+                                                                 kCIInputAngleKey: v("angle") * .pi / 180, kCIInputSharpnessKey: 0.7])
+                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: img])
+        case .kaleidoscope:
+            return img.applyingFilter("CIKaleidoscope", parameters: ["inputCount": Int(v("count")), kCIInputCenterKey: center,
+                                                                    kCIInputAngleKey: v("angle") * .pi / 180])
         case .wiggle, .repeater:
             return img
         }
+    }
+
+    /// Red and blue pulled apart by `d` px along `angle` (chromatic aberration).
+    private static func split(_ img: CIImage, _ d: Double, _ angle: Double) -> CIImage {
+        func channel(_ r: Double, _ g: Double, _ b: Double, _ shift: Double) -> CIImage {
+            let a = angle * .pi / 180
+            return img.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0),
+                                                                    "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0)])
+                .transformed(by: CGAffineTransform(translationX: cos(a) * d * shift, y: -sin(a) * d * shift))
+        }
+        return channel(1, 0, 0, -1).applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: channel(0, 1, 0, 0)])
+            .applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: channel(0, 0, 1, 1)])
     }
 
     private static var cubes: [[Double]: Data] = [:]

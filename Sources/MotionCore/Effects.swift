@@ -16,17 +16,19 @@ public enum EffectKind: String, Codable, CaseIterable {
     case gaussianBlur, directionalBlur, zoomBlur, sharpen
     case brightnessContrast, hueSaturation, exposure, vibrance, tint, blackWhite, invert, posterize, threshold
     case glow, dropShadow, outline, pixelate, vignette, noise, edges
+    case rgbSplit, glitch, shine, halftone, gradientOverlay
     case chromaKey
-    case twirl, bulge
+    case twirl, bulge, kaleidoscope
     case wiggle, repeater
 
     public var category: EffectCategory {
         switch self {
         case .gaussianBlur, .directionalBlur, .zoomBlur, .sharpen: .blur
         case .brightnessContrast, .hueSaturation, .exposure, .vibrance, .tint, .blackWhite, .invert, .posterize, .threshold: .color
-        case .glow, .dropShadow, .outline, .pixelate, .vignette, .noise, .edges: .stylize
+        case .glow, .dropShadow, .outline, .pixelate, .vignette, .noise, .edges, .rgbSplit, .glitch, .shine, .halftone: .stylize
+        case .gradientOverlay: .color
         case .chromaKey: .keying
-        case .twirl, .bulge: .distort
+        case .twirl, .bulge, .kaleidoscope: .distort
         case .wiggle, .repeater: .motion
         }
     }
@@ -54,6 +56,12 @@ public enum EffectKind: String, Codable, CaseIterable {
         case .vignette: "Vignette"
         case .noise: "Noise"
         case .edges: "Tepi"
+        case .rgbSplit: "RGB Split"
+        case .glitch: "Glitch"
+        case .shine: "Kilau"
+        case .halftone: "Halftone"
+        case .gradientOverlay: "Gradasi Warna"
+        case .kaleidoscope: "Kaleidoskop"
         case .chromaKey: "Chroma Key"
         case .twirl: "Pusaran"
         case .bulge: "Gembung"
@@ -84,6 +92,13 @@ public enum EffectKind: String, Codable, CaseIterable {
         case .vignette: [ParamSpec("intensity", "Intensitas", 0...3, 1), ParamSpec("radius", "Radius", 0...2, 1)]
         case .noise: [ParamSpec("amount", "Jumlah", 0...1, 0.2)]
         case .edges: [ParamSpec("intensity", "Intensitas", 0...10, 2)]
+        case .rgbSplit: [ParamSpec("amount", "Jarak", 0...100, 12), ParamSpec("angle", "Sudut", -180...180, 0)]
+        case .glitch: [ParamSpec("amount", "Kekuatan", 0...200, 40), ParamSpec("slices", "Potongan", 1...40, 12), ParamSpec("speed", "Kecepatan", 0...30, 8)]
+        case .shine: [ParamSpec("position", "Posisi", 0...1, 0), ParamSpec("speed", "Kecepatan", 0...3, 0.5), ParamSpec("width", "Lebar", 5...400, 60),
+                      ParamSpec("angle", "Sudut", -90...90, 20), ParamSpec("intensity", "Intensitas", 0...1, 0.8)]
+        case .halftone: [ParamSpec("size", "Ukuran titik", 2...60, 12), ParamSpec("angle", "Sudut", -90...90, 45)]
+        case .gradientOverlay: [ParamSpec("amount", "Jumlah", 0...1, 0.8), ParamSpec("angle", "Sudut", -180...180, 90)]
+        case .kaleidoscope: [ParamSpec("count", "Jumlah sisi", 2...24, 6), ParamSpec("angle", "Sudut", -180...180, 0)]
         case .chromaKey: [ParamSpec("tolerance", "Toleransi", 0...1, 0.25), ParamSpec("softness", "Kelembutan", 0...1, 0.1)]
         case .twirl: [ParamSpec("angle", "Sudut", -720...720, 180), ParamSpec("radius", "Radius", 0...2000, 300)]
         case .bulge: [ParamSpec("scale", "Skala", -1...1, 0.5), ParamSpec("radius", "Radius", 0...2000, 300)]
@@ -101,6 +116,7 @@ public enum EffectKind: String, Codable, CaseIterable {
         case .dropShadow: [ColorSpec("color", "Warna", RGBA(0, 0, 0))]
         case .outline: [ColorSpec("color", "Warna", RGBA(1, 1, 1))]
         case .chromaKey: [ColorSpec("key", "Warna kunci", RGBA(0, 1, 0))]
+        case .gradientOverlay: [ColorSpec("color1", "Warna 1", RGBA(1, 0.42, 0.62)), ColorSpec("color2", "Warna 2", RGBA(0.55, 0.36, 0.96))]
         default: []
         }
     }

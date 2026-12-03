@@ -354,3 +354,18 @@
 "Kotak latar" = "Background box";
 "Warna kotak" = "Box color";
 "Jarak tepi" = "Padding";
+
+/* New effects */
+"Kilau" = "Shine";
+"Gradasi Warna" = "Gradient Overlay";
+"Kaleidoskop" = "Kaleidoscope";
+"Kekuatan" = "Strength";
+"Potongan" = "Slices";
+"Ukuran titik" = "Dot size";
+"Jumlah sisi" = "Segments";
+"Memisahkan warna merah dan biru ke samping, kesan layar/kamera rusak." = "Pulls red and blue apart, like a broken screen or lens.";
+"Potongan gambar melompat-lompat ke samping dengan pinggiran warna, gaya error digital." = "Slices jump sideways with colour fringes, a digital-error look.";
+"Kilatan cahaya yang menyapu di atas layer, cocok untuk logo dan teks emas." = "A light sweep across the layer, great for logos and gold text.";
+"Mengubah jadi titik-titik seperti cetakan koran atau komik." = "Turns it into dots like newspaper or comic print.";
+"Mewarnai layer dengan gradasi dua warna." = "Colours the layer with a two-colour gradient.";
+"Mencerminkan bagian tengah berulang-ulang seperti kaleidoskop." = "Mirrors the centre over and over like a kaleidoscope.";

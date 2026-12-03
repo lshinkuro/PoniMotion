@@ -191,6 +191,11 @@ extension Effect {
         case .twirl: ["angle": 270, "radius": 400]
         case .bulge: ["scale": 0.8, "radius": 300]
         case .wiggle: ["position": 40, "rotation": 15]
+        case .rgbSplit: ["amount": 30]
+        case .glitch: ["amount": 90, "slices": 10]
+        case .shine: ["position": 0.3, "width": 120, "intensity": 1]
+        case .halftone: ["size": 24]
+        case .gradientOverlay: ["amount": 1]
         case .repeater: ["copies": 4, "offsetX": 160, "scale": 0.85, "opacityStep": 0.2]
         default: [:]
         }
@@ -226,6 +231,12 @@ extension EffectKind {
         case .chromaKey: "Menghapus satu warna (mis. layar hijau) jadi transparan."
         case .twirl: "Memutar bagian tengah seperti pusaran air."
         case .bulge: "Menggembungkan (atau mengempiskan) bagian tengah seperti lensa."
+        case .rgbSplit: "Memisahkan warna merah dan biru ke samping, kesan layar/kamera rusak."
+        case .glitch: "Potongan gambar melompat-lompat ke samping dengan pinggiran warna, gaya error digital."
+        case .shine: "Kilatan cahaya yang menyapu di atas layer, cocok untuk logo dan teks emas."
+        case .halftone: "Mengubah jadi titik-titik seperti cetakan koran atau komik."
+        case .gradientOverlay: "Mewarnai layer dengan gradasi dua warna."
+        case .kaleidoscope: "Mencerminkan bagian tengah berulang-ulang seperti kaleidoskop."
         case .wiggle: "Menggoyang posisi dan rotasi secara acak terus-menerus, tanpa keyframe."
         case .repeater: "Menggandakan layer berkali-kali dengan geser, putar, skala, dan pudar bertahap."
         }
