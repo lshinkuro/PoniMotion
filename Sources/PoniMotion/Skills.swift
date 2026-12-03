@@ -25,10 +25,13 @@ enum Skills {
         """
 
     /// The user's own skills, newest last, capped so a huge file can't crowd out the request.
+    static func files() -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension.lowercased() == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
     static func user() -> String {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let text = files.filter { $0.pathExtension.lowercased() == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n\n")
+        let text = files().compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n\n")
         return String(text.prefix(20_000))
     }
 

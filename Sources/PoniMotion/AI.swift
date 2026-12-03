@@ -290,6 +290,7 @@ struct AIPanel: View {
     @State private var keyDraft = ""
     @State private var hasKey = APIKeyStore.read() != nil
     @State private var showKey = false
+    @State private var skills = Skills.files()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -339,9 +340,20 @@ struct AIPanel: View {
             HStack {
                 Picker("", selection: $model) { ForEach(AIClient.models, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().frame(width: 180)
                 Menu {
-                    Button(tr("Impor .md…")) { Skills.pick() }
+                    Section(tr("Skill aktif")) {
+                        if story { Text("Infografis (bawaan)") }
+                        ForEach(skills, id: \.self) { u in
+                            Menu(u.deletingPathExtension().lastPathComponent) {
+                                Button(tr("Buka")) { NSWorkspace.shared.open(u) }
+                                Button(tr("Hapus"), role: .destructive) { try? FileManager.default.removeItem(at: u); skills = Skills.files() }
+                            }
+                        }
+                        if skills.isEmpty && !story { Text("Belum ada") }
+                    }
+                    Divider()
+                    Button(tr("Impor .md…")) { Skills.pick(); skills = Skills.files() }
                     Button(tr("Buka folder skill")) { Skills.reveal() }
-                } label: { Label(tr("Skill"), systemImage: "graduationcap") }
+                } label: { Label(skills.isEmpty ? tr("Skill") : "\(tr("Skill")) (\(skills.count))", systemImage: "graduationcap") }
                     .menuStyle(.borderlessButton).fixedSize().foregroundStyle(.secondary)
                     .tip(story ? "Skill infografis sudah aktif. Tambah skill sendiri: taruh file .md di folder ini." : "Tambah skill sendiri: taruh file .md di folder ini.")
                 Spacer()
@@ -362,6 +374,7 @@ struct AIPanel: View {
         }
         .padding(22)
         .frame(width: 520)
+        .onAppear { skills = Skills.files() } // files may have changed in Finder
         .onDisappear { job?.cancel() } // a late reply must never land after the panel is gone
     }
 
