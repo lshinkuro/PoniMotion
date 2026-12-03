@@ -67,7 +67,7 @@ struct SceneView: View {
         let m = doc.transform(of: l.id, at: time).concatenating(tm)
         let reveal = l.kind == .text ? l.visibleText(at: time).count : nil
         let frame = l.kind == .video ? mediaRoot.flatMap { root in l.media.flatMap { VideoFrames.frame(root.appendingPathComponent($0), at: l.sourceTime(at: time), exact: exact) } }
-            : l.kind == .three ? ThreeFrames.frame(l, doc: doc, at: time) : nil
+            : l.kind == .three || l.kind == .html ? WebFrames.frame(l, doc: doc, at: time) : nil
         let fx = EffectRenderer.hasPixelEffects(l) ? EffectRenderer.render(l, reveal: reveal, frame: frame, at: time) : nil
         let copies = l.repeats(at: time)
         let s = l.naturalSize
@@ -175,7 +175,7 @@ struct LayerView: View {
         case .video:
             if let frame { Image(decorative: frame, scale: 1).resizable() }
             else { ZStack { Color.black.opacity(0.6); Image(systemName: "film.slash").font(.system(size: 40)).foregroundStyle(.white.opacity(0.5)) } } // media missing
-        case .three: if let frame { Image(decorative: frame, scale: 1).resizable() }
+        case .three, .html: if let frame { Image(decorative: frame, scale: 1).resizable() }
         case .text: text
         case .image where layer.symbol != nil:
             Image(systemName: layer.symbol!).resizable().scaledToFit().foregroundStyle(fill)

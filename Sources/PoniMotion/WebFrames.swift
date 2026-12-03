@@ -2,17 +2,17 @@ import AppKit
 import WebKit
 import MotionCore
 
-/// three.js layers. The layer's code runs in one hidden web view (no network, no files: the page's content security
-/// policy blocks every load) and each frame is read back as a transparent PNG at the layer's size. Frames are a pure
-/// function of layer time, so preview, scrubbing and export agree.
-@MainActor enum ThreeFrames {
+/// Layers drawn by code in hidden web views (no network, no files: the pages' content security policy blocks every load):
+/// three.js scenes, and HTML/CSS animations seeked frame by frame (the HyperFrames idea). Each frame is a transparent image
+/// at the layer's size and a pure function of layer time, so preview, scrubbing and export agree.
+@MainActor enum WebFrames {
     /// Bumped when a preview frame arrives, so the canvas draws it.
     @Observable final class Tick { var n = 0 }
     static let tick = Tick()
     private static var errors: [UUID: String] = [:]
     static func error(_ id: UUID) -> String? { _ = tick.n; return errors[id] }
 
-    private struct Key: Hashable { let code: String, w: Int, h: Int, frame: Int }
+    private struct Key: Hashable { let kind: LayerKind, code: String, w: Int, h: Int, frame: Int }
     private static var cache: [Key: CGImage] = [:], order: [Key] = [], bytes = 0
     private static let budget = 400 << 20
     private static var latest: [UUID: CGImage] = [:] // shown while the wanted frame renders
@@ -21,7 +21,7 @@ import MotionCore
     private static func key(_ l: Layer, _ doc: Project, _ t: Double) -> (Key, Double) {
         let f = Int(((t - l.inPoint) * doc.fps).rounded())
         // shortcut: rendered at 1× layer size even for 2× exports; pass the export scale through if 3D looks soft there
-        return (Key(code: l.code ?? "", w: max(Int(l.width), 1), h: max(Int(l.height), 1), frame: f), Double(f) / doc.fps)
+        return (Key(kind: l.kind, code: l.code ?? "", w: max(Int(l.width), 1), h: max(Int(l.height), 1), frame: f), Double(f) / doc.fps)
     }
 
     /// The frame for `t` if rendered; otherwise starts rendering it and returns the layer's last frame meanwhile.
@@ -45,9 +45,9 @@ import MotionCore
         }
     }
 
-    /// Renders every 3D layer visible at `t` before an export frame is drawn.
+    /// Renders every code layer visible at `t` before an export frame is drawn.
     static func prepare(_ doc: Project, at t: Double) async {
-        for l in doc.layers where l.kind == .three && l.isVisible(at: t) {
+        for l in doc.layers where (l.kind == .three || l.kind == .html) && l.isVisible(at: t) {
             let (k, lt) = key(l, doc, t)
             if cache[k] == nil { await render(k, lt, l.id) }
         }
@@ -56,11 +56,18 @@ import MotionCore
     private static func render(_ k: Key, _ t: Double, _ id: UUID) async {
         guard cache[k] == nil else { return }
         do {
-            let web = try await page()
-            let r = try await web.callAsyncJavaScript("return draw(code, w, h, t)", arguments: ["code": k.code, "w": k.w, "h": k.h, "t": t], contentWorld: .page)
-            guard let s = r as? String, s.hasPrefix("data:"), let d = Data(base64Encoded: String(s.drop { $0 != "," }.dropFirst())),
-                  let src = CGImageSourceCreateWithData(d as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil)
-            else { errors[id] = (r as? String) ?? tr("3D gagal dirender."); return }
+            let img: CGImage
+            if k.kind == .html {
+                guard let i = try await htmlFrame(k, t, id) else { return }
+                img = i
+            } else {
+                let web = try await page()
+                let r = try await web.callAsyncJavaScript("return draw(code, w, h, t)", arguments: ["code": k.code, "w": k.w, "h": k.h, "t": t], contentWorld: .page)
+                guard let s = r as? String, s.hasPrefix("data:"), let d = Data(base64Encoded: String(s.drop { $0 != "," }.dropFirst())),
+                      let src = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateImageAtIndex(src, 0, nil)
+                else { errors[id] = (r as? String) ?? tr("3D gagal dirender."); return }
+                img = i
+            }
             errors[id] = nil
             cache[k] = img; order.append(k); bytes += img.bytesPerRow * img.height
             while bytes > budget, !order.isEmpty {
@@ -70,7 +77,97 @@ import MotionCore
         } catch { errors[id] = error.localizedDescription }
     }
 
-    // MARK: Page
+    // MARK: HTML
+
+    /// One page per HTML layer, reloaded when its code or size changes.
+    private static var pages: [UUID: (key: String, web: WKWebView, loader: Loader)] = [:]
+
+    private static func htmlFrame(_ k: Key, _ t: Double, _ id: UUID) async throws -> CGImage? {
+        let pk = "\(k.w)x\(k.h)|" + k.code
+        if pages[id]?.key != pk {
+            let web = pages[id]?.web ?? WKWebView()
+            web.setValue(false, forKey: "drawsBackground") // transparent around the content
+            web.frame = CGRect(x: 0, y: 0, width: k.w, height: k.h)
+            let loader = Loader()
+            web.navigationDelegate = loader
+            pages[id] = nil
+            try await withCheckedThrowingContinuation { c in
+                loader.done = c
+                web.loadHTMLString(htmlPage.replacingOccurrences(of: "/*SIZE*/", with: "width:\(k.w)px;height:\(k.h)px")
+                    .replacingOccurrences(of: "<!--CODE-->", with: k.code), baseURL: nil)
+            }
+            pages[id] = (pk, web, loader)
+        }
+        let web = pages[id]!.web
+        let err = try await web.callAsyncJavaScript("return __seek(t)", arguments: ["t": t], contentWorld: .page) as? String ?? ""
+        if !err.isEmpty { errors[id] = err; return nil }
+        let cfg = WKSnapshotConfiguration()
+        cfg.afterScreenUpdates = true
+        guard let snap = try await web.takeSnapshot(configuration: cfg).cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: k.w, height: k.h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { errors[id] = tr("Animasi gagal dirender."); return nil }
+        // the snapshot is at screen scale (2× on Retina); keep 1× like the 3D frames so the cache holds more of them
+        ctx.interpolationQuality = .high
+        ctx.draw(snap, in: CGRect(x: 0, y: 0, width: k.w, height: k.h))
+        return ctx.makeImage()
+    }
+
+    /// The layer's HTML goes in the body at its exact pixel size. Every animation is paused and seeked to t, then the
+    /// optional global `update(t)` runs (counters, anything computed); real-time things (transitions, timers) are ignored.
+    private static let htmlPage = """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
+        <style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;position:relative;/*SIZE*/;
+        font-family:-apple-system,'Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased}</style>
+        <script>let __err = ''; addEventListener('error', e => { __err = String(e.message || e) });</script>
+        </head><body><!--CODE--><script>
+        function __seek(t) {
+          try {
+            document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000 });
+            if (typeof update === 'function') update(t);
+          } catch (e) { __err = String(e) }
+          return __err;
+        }
+        </script></body></html>
+        """
+
+    /// A bar chart that rises in, grows its bars and counts up: the starting point of a new animation layer.
+    nonisolated static let htmlSample = """
+        <style>
+          .wrap { position: absolute; inset: 0; padding: 48px; color: #fff; }
+          h1 { margin: 0 0 8px; font-size: 52px; font-weight: 800; letter-spacing: -1.5px; animation: rise .9s cubic-bezier(.16,1,.3,1) both; }
+          p { margin: 0 0 36px; font-size: 22px; opacity: .7; animation: rise .9s .15s cubic-bezier(.16,1,.3,1) both; }
+          .row { display: flex; align-items: center; gap: 18px; margin: 22px 0; animation: rise .8s cubic-bezier(.16,1,.3,1) both;
+                 animation-delay: calc(.35s + var(--i) * .12s); }
+          .label { width: 130px; font-size: 24px; font-weight: 600; }
+          .track { flex: 1; height: 46px; border-radius: 23px; background: rgba(255,255,255,.12); overflow: hidden; }
+          .bar { height: 100%; border-radius: 23px; background: linear-gradient(90deg, #4f8ef7, #a66bff); transform-origin: left;
+                 animation: grow 1.6s cubic-bezier(.16,1,.3,1) both; animation-delay: calc(.6s + var(--i) * .12s); }
+          .val { width: 96px; text-align: right; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+          @keyframes rise { from { opacity: 0; transform: translateY(36px); } }
+          @keyframes grow { from { transform: scaleX(0); } }
+        </style>
+        <div class="wrap">
+          <h1>Pengguna internet</h1>
+          <p>Persentase penduduk, 2024</p>
+          <div class="row" style="--i:0"><div class="label">Jakarta</div><div class="track"><div class="bar" style="width:92%"></div></div><div class="val" data-v="92">0%</div></div>
+          <div class="row" style="--i:1"><div class="label">Bandung</div><div class="track"><div class="bar" style="width:84%"></div></div><div class="val" data-v="84">0%</div></div>
+          <div class="row" style="--i:2"><div class="label">Surabaya</div><div class="track"><div class="bar" style="width:79%"></div></div><div class="val" data-v="79">0%</div></div>
+          <div class="row" style="--i:3"><div class="label">Makassar</div><div class="track"><div class="bar" style="width:68%"></div></div><div class="val" data-v="68">0%</div></div>
+        </div>
+        <script>
+          const vals = [...document.querySelectorAll('.val')];
+          function update(t) { // numbers count up in step with their bars
+            vals.forEach((el, i) => {
+              const p = Math.min(Math.max((t - .6 - i * .12) / 1.6, 0), 1);
+              el.textContent = Math.round((1 - Math.pow(1 - p, 4)) * el.dataset.v) + '%';
+            });
+          }
+        </script>
+        """
+
+    // MARK: three.js page
 
     private static var web: WKWebView?, loading: Task<WKWebView, Error>?
     private final class Loader: NSObject, WKNavigationDelegate {

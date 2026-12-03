@@ -31,7 +31,7 @@ struct AISpec: Codable {
     var scenes: [Scene]? // story mode: narrated scenes in order (older replies have none)
     var edits: [Edit]?   // edit mode: changes to existing layers, applied before `layers` are added
 
-    static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image, .three]
+    static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image, .three, .html]
     static let pictureKinds = ["image", "icon", "map", "sticker"] // all become image layers
     static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter, .volume]
     static let editActions = ["update", "delete", "split"]
@@ -87,12 +87,12 @@ struct AISpec: Codable {
                 var kind = AISpec.pictureKinds.contains(s.kind) ? .image : AISpec.kinds.first { $0.rawValue == s.kind } ?? .rectangle
                 let symbol = s.kind == "icon" && NSImage(systemSymbolName: s.text, accessibilityDescription: nil) != nil ? s.text : nil
                 if kind == .image && image == nil && symbol == nil { kind = .rectangle } // no picture: keep the box and its animation
-                if kind == .three && s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { kind = .rectangle }
+                if (kind == .three || kind == .html) && s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { kind = .rectangle }
                 var l = Project.newLayer(kind, in: d)
                 func c(_ v: Double, _ r: ClosedRange<Double>, _ def: Double) -> Double { v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : def }
                 l.name = s.name.isEmpty ? l.name : String(s.name.prefix(60))
                 if kind == .text { l.text = s.text.isEmpty ? "Teks" : s.text; l.fontSize = c(s.fontSize, 8...600, 120) }
-                if kind == .three { l.code = String(s.text.prefix(40000)) }
+                if kind == .three || kind == .html { l.code = String(s.text.prefix(40000)) }
                 l.color = AISpec.rgba(s.color) ?? l.color
                 l.fill = Fill(kind: Fill.Kind(rawValue: s.fill) ?? .solid, color2: AISpec.rgba(s.color2) ?? l.fill.color2,
                               angle: c(s.gradientAngle ?? 90, -180...180, 90))
@@ -403,6 +403,18 @@ enum AIClient {
         waving, walking cycles, bouncing, spinning products, growing 3D bar charts. No network, no textures from URLs, no imports.
         The width×height box is the rendered picture (e.g. 800×800); move/scale it like any layer. Use 3D for the hero characters
         and objects (1–3 per video; each costs render time), stickers for small props.
+        Kind "html" is a motion-graphics block written in HTML + CSS, like HyperFrames: put the markup in `text` (a <style> block,
+        elements, optionally a <script>). It renders transparent at exactly width×height px (e.g. 1000×700), placed and keyframed like
+        any layer. Animate with CSS @keyframes and animation-delay (staggered: calc(.3s + var(--i) * .12s)); the timeline seeks every
+        animation to the layer's time, so they must not depend on real time — no CSS transitions, setTimeout, setInterval,
+        requestAnimationFrame or Date. For computed motion define a global `function update(t)` (t = seconds since the layer starts),
+        e.g. count-up numbers, SVG stroke-dashoffset line drawing, pie/donut arcs, progress rings. Inline SVG is welcome. No network:
+        no external fonts, images or scripts (system font -apple-system; data: URIs are fine). Use it for what keyframed shapes do
+        poorly: charts and graphs that grow, data tables, timelines, maps of steps, comparison cards, kinetic typography, lists that
+        build up, diagrams with drawing lines, lower thirds and title cards. Make it premium: strong ease-out curves
+        (cubic-bezier(.16,1,.3,1)), small rises (20–40 px) with fades, staggered entrances, scaleX bars from transform-origin left,
+        tabular numbers, generous spacing, 2–3 colours, one bold focal number. Everything inside one html layer moves as one, so put a
+        whole chart or card in one layer and give each idea its own layer and time span.
         For image layers, `cutout` true removes the photo's background (keeps the person or object in front, like a sticker).
         Kind "map" shows an Apple map of a place with a pin at its centre: put the place in `text` (e.g. "Banda Aceh, Indonesia").
         Counters: a text layer whose `text` contains {n} (whole number) or {n1} (one decimal) shows the `counter` property —

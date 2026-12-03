@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// CapCut-style clip transitions, applied automatically at a layer's start (in) or end (out).
 public enum TransitionKind: String, Codable, CaseIterable {
-    case fade, dipBlack, flashWhite, slideLeft, slideRight, slideUp, slideDown, zoomIn, zoomOut, spin, blur, wipeLeft, wipeRight, circle, glitch
+    case fade, dipBlack, flashWhite, slideLeft, slideRight, slideUp, slideDown, zoomIn, zoomOut, spin, blur, wipeLeft, wipeRight, circle, glitch, rise, pop
 
     /// Indonesian source label.
     public var label: String {
@@ -23,6 +23,8 @@ public enum TransitionKind: String, Codable, CaseIterable {
         case .wipeRight: "Sapu ke kanan"
         case .circle: "Lingkaran"
         case .glitch: "Glitch"
+        case .rise: "Naik halus"
+        case .pop: "Pop"
         }
     }
 }
@@ -44,7 +46,12 @@ extension Layer {
     public func transitionState(at t: Double, canvas: CGSize) -> TransitionState {
         var s = TransitionState()
         let len = outPoint - inPoint
-        func apply(_ tr: Transition, _ p: Double, entering: Bool) {
+        func apply(_ tr: Transition, _ raw: Double, entering: Bool) {
+            // rise/pop arrive fast and settle (ease-out, or overshoot), and leave by speeding up; the rest stay symmetric for crossfades
+            let p = switch tr.kind {
+            case .rise, .pop: entering ? (tr.kind == .pop ? Easing.back : .easeOut).apply(raw) : 1 - Easing.easeIn.apply(1 - raw)
+            default: Easing.easeInOut.apply(raw)
+            }
             let a = 1 - p, dir: Double = entering ? 1 : -1
             switch tr.kind {
             case .fade: s.opacity *= p
@@ -63,15 +70,17 @@ extension Layer {
                 s.dx += sin(t * 97) * a * 60; s.dy += cos(t * 71) * a * 20
                 if Int(t * 24) % 3 == 0 { s.brightness += a * 0.4 }
                 s.opacity *= p
+            case .rise: s.dy += a * canvas.height * 0.06 * dir; s.opacity *= p
+            case .pop: s.scale *= 0.5 + 0.5 * p; s.opacity *= min(max(p * 2, 0), 1)
             }
         }
         if let tin = transitionIn {
             let d = min(tin.duration, len / 2)
-            if d > 0, t < inPoint + d { apply(tin, Easing.easeInOut.apply(max(t - inPoint, 0) / d), entering: true) }
+            if d > 0, t < inPoint + d { apply(tin, max(t - inPoint, 0) / d, entering: true) }
         }
         if let tout = transitionOut {
             let d = min(tout.duration, len / 2)
-            if d > 0, t > outPoint - d { apply(tout, Easing.easeInOut.apply(max(outPoint - t, 0) / d), entering: false) }
+            if d > 0, t > outPoint - d { apply(tout, max(outPoint - t, 0) / d, entering: false) }
         }
         return s
     }

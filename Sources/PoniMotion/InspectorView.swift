@@ -173,15 +173,16 @@ struct InspectorView: View {
     private func style(_ l: Layer) -> some View {
         VStack(spacing: 12) {
             if l.kind == .video || l.kind == .audio { media(l) }
-            if l.kind == .three {
-                Card(title: "Kode 3D (three.js)", icon: "cube.fill") {
+            if l.kind == .three || l.kind == .html {
+                Card(title: l.kind == .three ? "Kode 3D (three.js)" : "Kode animasi (HTML/CSS)", icon: l.kind == .three ? "cube.fill" : "chevron.left.forwardslash.chevron.right") {
                     TextEditor(text: Binding(get: { l.code ?? "" }, set: { new in
                         editor.edit("code") { d in if let i = d.layers.firstIndex(where: { $0.id == l.id }) { d.layers[i].code = new } }
                     }))
                     .font(.system(size: 11, design: .monospaced)).frame(height: 260)
                     .scrollContentBackground(.hidden).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                    if let err = ThreeFrames.error(l.id) { Text(err).font(.system(size: 11)).foregroundStyle(.red) }
-                    Text("Ubah ukuran layer = ukuran gambar 3D. Kode mengembalikan t => { … } yang menggerakkan adegan pada detik t.")
+                    if let err = WebFrames.error(l.id) { Text(err).font(.system(size: 11)).foregroundStyle(.red) }
+                    Text(tr(l.kind == .three ? "Ubah ukuran layer = ukuran gambar 3D. Kode mengembalikan t => { … } yang menggerakkan adegan pada detik t."
+                         : "Ukuran layer = ukuran halaman. Animasi CSS (@keyframes) diputar sesuai timeline; function update(t) opsional untuk angka dan hitungan."))
                         .font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }

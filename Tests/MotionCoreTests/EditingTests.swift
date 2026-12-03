@@ -24,6 +24,21 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(l.transitionState(at: 3, canvas: c).opacity, 0, accuracy: 1e-9)
     }
 
+    func testRiseAndPopEnterFastThenSettle() {
+        var l = clip()
+        let c = CGSize(width: 1920, height: 1080)
+        l.transitionIn = Transition(kind: .rise, duration: 1)
+        l.transitionOut = Transition(kind: .rise, duration: 1)
+        XCTAssertEqual(l.transitionState(at: 1, canvas: c).dy, 1080 * 0.06, accuracy: 1e-9) // a short rise, not across the canvas
+        XCTAssertEqual(l.transitionState(at: 1, canvas: c).opacity, 0, accuracy: 1e-9)
+        XCTAssertEqual(l.transitionState(at: 1.5, canvas: c).opacity, 0.875, accuracy: 1e-9) // ease-out: mostly there by halfway
+        XCTAssertLessThan(l.transitionState(at: 3, canvas: c).dy, 0) // leaves upwards
+        l.transitionIn = Transition(kind: .pop, duration: 1)
+        XCTAssertEqual(l.transitionState(at: 1, canvas: c).scale, 0.5, accuracy: 1e-9)
+        XCTAssertGreaterThan(l.transitionState(at: 1.7, canvas: c).scale, 1) // overshoots, then settles
+        XCTAssertEqual(l.transitionState(at: 2, canvas: c).scale, 1, accuracy: 1e-9)
+    }
+
     func testSlideAndZoomAndWipe() {
         var l = clip()
         let c = CGSize(width: 1920, height: 1080)

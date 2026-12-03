@@ -45,7 +45,7 @@ func exportProject(_ doc: Project, to url: URL, options o: ExportOptions, mediaR
     try? FileManager.default.removeItem(at: url) // the save panel already confirmed overwriting
     let clear = o.transparent && o.format.supportsAlpha
     func frame(_ t: Double) async throws -> CGImage {
-        await ThreeFrames.prepare(doc, at: t)
+        await WebFrames.prepare(doc, at: t)
         let r = ImageRenderer(content: SceneView(doc: doc, time: t, mediaRoot: mediaRoot, exact: true, transparent: clear))
         r.scale = o.scale
         guard let cg = r.cgImage else { throw ExportError.render }

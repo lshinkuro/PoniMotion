@@ -1023,14 +1023,14 @@ import MotionCore
         // three: the sample character renders through three.js, moves over time, reaches the canvas and exports; bad code reports
         var stage = Project()
         var guy = Project.newLayer(.three, in: stage)
-        guy.code = ThreeFrames.sample; guy.width = 800; guy.height = 800
+        guy.code = WebFrames.sample; guy.width = 800; guy.height = 800
         stage.layers = [guy]
         let t0 = Date()
-        await ThreeFrames.prepare(stage, at: 0); await ThreeFrames.prepare(stage, at: 0.5)
-        print("three frame: \(Int(Date().timeIntervalSince(t0) * 500)) ms", ThreeFrames.error(guy.id) ?? "")
+        await WebFrames.prepare(stage, at: 0); await WebFrames.prepare(stage, at: 0.5)
+        print("three frame: \(Int(Date().timeIntervalSince(t0) * 500)) ms", WebFrames.error(guy.id) ?? "")
         let cx = Int(stage.width / 2), cy = Int(stage.height / 2)
         let shirt = pixel(stage, cx, cy), outside = pixel(stage, cx - 390, cy - 390)
-        check(ThreeFrames.error(guy.id) == nil && shirt.b > 150 && shirt.b > shirt.r + 40 && outside == (0, 0, 0), "3D character on the canvas \(shirt) \(outside)")
+        check(WebFrames.error(guy.id) == nil && shirt.b > 150 && shirt.b > shirt.r + 40 && outside == (0, 0, 0), "3D character on the canvas \(shirt) \(outside)")
         if let a = render(stage, time: 0), let b = render(stage, time: 0.5) { check(differingPixels(a, b) > 500, "3D character moves") }
         let still = FileManager.default.temporaryDirectory.appendingPathComponent("ponimotion-three-\(UUID()).png")
         var shot = ExportOptions(); shot.format = .frame; shot.frameTime = 1.3
@@ -1042,8 +1042,8 @@ import MotionCore
         } catch { check(false, "3D frame export: \(error)") }
         try? FileManager.default.removeItem(at: still)
         stage.layers[0].code = "return t => { nothing.x = t }"
-        await ThreeFrames.prepare(stage, at: 0)
-        check(ThreeFrames.error(guy.id)?.contains("nothing") == true, "3D code errors are reported")
+        await WebFrames.prepare(stage, at: 0)
+        check(WebFrames.error(guy.id)?.contains("nothing") == true, "3D code errors are reported")
         do {
             let json = ##"{"summary":"","duration":3,"background":"#000000","scenes":[],"edits":[],"layers":[{"name":"b","kind":"three","text":"const m = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), mat(0xff0000)); scene.add(m); return t => { m.rotation.y = t; };","fontSize":0,"x":500,"y":500,"width":600,"height":500,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]},{"name":"e","kind":"three","text":" ","fontSize":0,"x":500,"y":500,"width":600,"height":500,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]}]}"##
             if let spec = try? JSONDecoder().decode(AISpec.self, from: Data(json.utf8)) {
@@ -1052,6 +1052,42 @@ import MotionCore
                 check(ls.count == 2 && ls[0].kind == .three && ls[0].code?.contains("BoxGeometry") == true && ls[0].width == 600 && ls[1].kind == .rectangle,
                       "ai 3D layer keeps its code; empty code falls back to a box")
             } else { check(false, "ai 3D spec decodes") }
+        }
+
+        // html: CSS keyframes are seeked to the layer's time, update(t) runs, errors report, the sample chart animates, AI keeps the code
+        do {
+            var page = Project()
+            var h = Project.newLayer(.html, in: page)
+            h.width = 400; h.height = 200
+            h.code = """
+                <style>#r { position: absolute; left: 0; top: 0; width: 200px; height: 200px; background: #f00; animation: go 2s linear both; }
+                @keyframes go { to { transform: translateX(200px); } } #g { position: absolute; left: 380px; top: 180px; width: 20px; height: 20px; background: #0f0; }</style>
+                <div id="r"></div><div id="g"></div><script>function update(t) { document.getElementById('g').style.opacity = t > 1 ? 1 : 0; }</script>
+                """
+            page.layers = [h]
+            let cx = Int(page.width / 2), cy = Int(page.height / 2)
+            await WebFrames.prepare(page, at: 0)
+            let leftAt0 = pixel(page, cx - 100, cy), rightAt0 = pixel(page, cx + 100, cy), greenAt0 = pixel(page, cx + 190, cy + 90)
+            await WebFrames.prepare(page, at: 2)
+            let leftAt2 = pixel(page, cx - 100, cy, time: 2), rightAt2 = pixel(page, cx + 100, cy, time: 2), greenAt2 = pixel(page, cx + 190, cy + 90, time: 2)
+            check(WebFrames.error(h.id) == nil && leftAt0.r > 200 && rightAt0 == (0, 0, 0) && leftAt2 == (0, 0, 0) && rightAt2.r > 200,
+                  "html keyframes follow the timeline \(leftAt0) \(rightAt0) \(leftAt2) \(rightAt2) \(WebFrames.error(h.id) ?? "")")
+            check(greenAt0 == (0, 0, 0) && greenAt2.g > 200, "html update(t) runs \(greenAt0) \(greenAt2)")
+            page.layers[0].code = "<script>function update(t) { nothing.x = t }</script>"
+            await WebFrames.prepare(page, at: 0)
+            check(WebFrames.error(h.id)?.contains("nothing") == true, "html errors are reported")
+            page.layers[0].code = WebFrames.htmlSample; page.layers[0].width = 900; page.layers[0].height = 620
+            let t1 = Date()
+            await WebFrames.prepare(page, at: 0); await WebFrames.prepare(page, at: 3)
+            print("html frame: \(Int(Date().timeIntervalSince(t1) * 500)) ms")
+            if let a = render(page, time: 0), let b = render(page, time: 3) {
+                check(WebFrames.error(h.id) == nil && differingPixels(a, b) > 20000, "html sample chart animates \(differingPixels(a, b))")
+            }
+            let json = ##"{"summary":"","duration":3,"background":"#000000","scenes":[],"edits":[],"layers":[{"name":"c","kind":"html","text":"<div class=bar></div>","fontSize":0,"x":500,"y":500,"width":1000,"height":700,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]}]}"##
+            if let spec = try? JSONDecoder().decode(AISpec.self, from: Data(json.utf8)) {
+                let e = Editor(); spec.apply(to: e, replace: true)
+                check(e.doc.layers.first?.kind == .html && e.doc.layers.first?.code == "<div class=bar></div>" && e.doc.layers.first?.width == 1000, "ai html layer keeps its code")
+            } else { check(false, "ai html spec decodes") }
         }
 
         failures.forEach { print("FAIL: \($0)") }

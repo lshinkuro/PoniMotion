@@ -475,3 +475,8 @@
 
 "Video dibuat, tapi tanpa suara narasi: AI tidak menulis naskah adegan atau suara macOS gagal. Coba buat ulang." = "Video created, but without narration: the AI wrote no scene script or macOS speech failed. Try again.";
 "Ke awal" = "Go to start";
+"Naik halus" = "Rise";
+"Animasi kode (HTML/CSS)" = "Code animation (HTML/CSS)";
+"Kode animasi (HTML/CSS)" = "Animation code (HTML/CSS)";
+"Animasi gagal dirender." = "The animation could not be rendered.";
+"Ukuran layer = ukuran halaman. Animasi CSS (@keyframes) diputar sesuai timeline; function update(t) opsional untuk angka dan hitungan." = "Layer size = page size. CSS animations (@keyframes) follow the timeline; an optional function update(t) drives numbers and counters.";

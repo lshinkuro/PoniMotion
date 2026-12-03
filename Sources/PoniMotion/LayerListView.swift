@@ -129,6 +129,7 @@ struct AddLayerButtons: View {
         Button("Gambar dari internet…") { editor.showingWebImages = true }.keyboardShortcut("i", modifiers: [.command, .shift])
         Button("Ikon…") { editor.showingIcons = true }.keyboardShortcut("k", modifiers: [.command, .shift])
         Button("Objek 3D (three.js)") { editor.add(.three) }.keyboardShortcut("8")
+        Button("Animasi kode (HTML/CSS)") { editor.add(.html) }.keyboardShortcut("9")
         Button("Stiker karakter & benda…") { editor.showingStickers = true }.keyboardShortcut("j", modifiers: [.command, .shift])
         Button("Rekam suara…") { editor.showingRecorder = true }.keyboardShortcut("r", modifiers: [.command, .shift])
     }
@@ -150,6 +151,7 @@ extension LayerKind {
         case .video: "film"
         case .audio: "waveform"
         case .three: "cube.fill"
+        case .html: "chevron.left.forwardslash.chevron.right"
         }
     }
 }
