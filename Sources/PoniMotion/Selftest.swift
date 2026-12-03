@@ -1090,6 +1090,18 @@ import MotionCore
             } else { check(false, "ai html spec decodes") }
         }
 
+        do { // anchor point: moving it keeps the box in place; rotating then turns it about the new pivot (top-left corner)
+            let e = Editor()
+            e.edit { d in d.background = RGBA(0, 0, 0, 1); var r = Project.newLayer(.rectangle, in: d); r.color = RGBA(1, 0, 0); d.layers = [r] }
+            let id = e.doc.layers[0].id, cx = Int(e.doc.width / 2), cy = Int(e.doc.height / 2)
+            e.selection = id
+            e.setAnchor(0, 0, layer: id)
+            let stays = pixel(e.doc, cx - 100, cy - 100).r > 200 && pixel(e.doc, cx + 200, cy + 200).r == 0 // red only if it did not jump to (cx, cy)
+            e.setValue(.rotation, 90, layer: id)
+            let swung = pixel(e.doc, cx - 225, cy - 75).r > 200 && pixel(e.doc, cx + 75, cy + 75).r == 0
+            check(stays && swung, "anchor point moves the pivot, not the layer (\(stays), \(swung))")
+        }
+
         failures.forEach { print("FAIL: \($0)") }
         print(failures.isEmpty ? "selftest ok" : "selftest failed")
         return failures.isEmpty

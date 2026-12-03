@@ -433,6 +433,13 @@ import MotionCore
         edit { $0.layers[i].convertToPath() }
     }
 
+    /// Moves a layer's pivot (0…1 of its box) while it stays where it is on screen.
+    func setAnchor(_ x: Double, _ y: Double, layer id: UUID) {
+        guard let i = selectedIndexOf(id) else { return }
+        let t = time
+        edit("anchor") { $0.layers[i].setAnchor(x: x, y: y, at: t) }
+    }
+
     func step(frames n: Int) {
         // while playing a frame is too small to notice: jump 1 s (⇧ 5 s) and keep playing
         if playing { time = max(time + Double(n.signum()) * (abs(n) >= 10 ? 5 : 1), 0); return }

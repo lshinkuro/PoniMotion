@@ -79,7 +79,12 @@ struct CanvasView: View {
             Path { p in p.addLines(corners); p.closeSubpath(); p.move(to: topMid); p.addLine(to: knob) }
                 .stroke(Palette.accent, lineWidth: 1.5)
                 .allowsHitTesting(false)
-            Circle().stroke(Palette.accent, lineWidth: 1.5).frame(width: 9, height: 9).position(anchor).allowsHitTesting(false)
+            Circle().stroke(Palette.accent, lineWidth: 1.5).frame(width: 9, height: 9)
+                .overlay { Path { p in p.move(to: CGPoint(x: 4.5, y: -3)); p.addLine(to: CGPoint(x: 4.5, y: 12)); p.move(to: CGPoint(x: -3, y: 4.5)); p.addLine(to: CGPoint(x: 12, y: 4.5)) }
+                    .stroke(Palette.accent, lineWidth: 1) }
+                .frame(width: 20, height: 20).contentShape(Rectangle())
+                .position(anchor).gesture(anchorGesture(l, k: k)).allowsHitTesting(!l.locked)
+                .help(tr("Seret untuk memindah titik pusat"))
             if !l.locked {
                 ForEach(0..<4, id: \.self) { c in
                     handle(square: true).position(corners[c]).gesture(scaleGesture(l, anchor: anchor, k: k))
@@ -105,6 +110,20 @@ struct CanvasView: View {
                 let d0 = max(hypot(g.startLocation.x - anchor.x, g.startLocation.y - anchor.y), 1)
                 let d = hypot(g.location.x - anchor.x, g.location.y - anchor.y)
                 editor.setValue(.scale, max(handleStart!.scale * d / d0, 0.01), layer: l.id)
+            }
+            .onEnded { _ in handleStart = nil; editor.endGesture() }
+    }
+
+    /// Drags the pivot; it snaps to the box's corners, edge middles and centre.
+    private func anchorGesture(_ l: Layer, k: Double) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { g in
+                if handleStart == nil { handleStart = (0, 0); editor.beginGesture(); editor.playing = false }
+                let s = l.naturalSize
+                guard s.width > 0, s.height > 0 else { return }
+                let p = CGPoint(x: g.location.x / k, y: g.location.y / k).applying(editor.doc.transform(of: l.id, at: editor.time).inverted())
+                func snap(_ v: Double) -> Double { let n = (v * 2).rounded() / 2; return abs(v - n) < 0.06 ? n : v }
+                editor.setAnchor(min(max(snap(p.x / s.width), -1), 2), min(max(snap(p.y / s.height), -1), 2), layer: l.id)
             }
             .onEnded { _ in handleStart = nil; editor.endGesture() }
     }

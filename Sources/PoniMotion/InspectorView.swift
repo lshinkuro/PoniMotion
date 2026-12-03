@@ -36,9 +36,26 @@ struct InspectorView: View {
             .rotationX: -180...180, .rotationY: -180...180, .skewX: -60...60, .skewY: -60...60,
             .rotation: -720...720, .opacity: 0...1, .anchorX: 0...1, .anchorY: 0...1, .counter: 0...1_000_000,
         ]
-        let rows = Prop.allCases.filter { ($0 != .reveal || l.kind == .text) && ($0 != .counter || l.text.contains("{n")) && ![.volume, .cropLeft, .cropRight, .cropTop, .cropBottom].contains($0) }.map { ($0, $0.label, ranges[$0] ?? 0...1) }
+        let rows = Prop.allCases.filter { ($0 != .reveal || l.kind == .text) && ($0 != .counter || l.text.contains("{n")) && ![.volume, .cropLeft, .cropRight, .cropTop, .cropBottom, .anchorX, .anchorY].contains($0) }.map { ($0, $0.label, ranges[$0] ?? 0...1) }
         return VStack(spacing: 12) {
             Card(title: "Transform", icon: "move.3d") {
+                field("Titik pusat") { // the pivot for rotation and scale; the layer stays in place (drag the circle on the canvas too)
+                    Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                        ForEach(0..<3, id: \.self) { r in
+                            GridRow {
+                                ForEach(0..<3, id: \.self) { c in
+                                    let ax = Double(c) / 2, ay = Double(r) / 2
+                                    let on = abs(l.v(.anchorX, editor.time) - ax) < 0.01 && abs(l.v(.anchorY, editor.time) - ay) < 0.01
+                                    Button { editor.setAnchor(ax, ay, layer: l.id) } label: {
+                                        RoundedRectangle(cornerRadius: 2).fill(on ? Palette.accent : Color.primary.opacity(0.18)).frame(width: 12, height: 12)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .tip("Titik pusat putar & skala")
+                }
                 ForEach(rows, id: \.0) { p, label, range in channelRow(l, .prop(p), label, range) }
             }
             Card(title: "Transisi", icon: "rectangle.righthalf.inset.filled.arrow.right") {

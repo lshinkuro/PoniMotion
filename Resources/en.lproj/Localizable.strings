@@ -480,3 +480,6 @@
 "Kode animasi (HTML/CSS)" = "Animation code (HTML/CSS)";
 "Animasi gagal dirender." = "The animation could not be rendered.";
 "Ukuran layer = ukuran halaman. Animasi CSS (@keyframes) diputar sesuai timeline; function update(t) opsional untuk angka dan hitungan." = "Layer size = page size. CSS animations (@keyframes) follow the timeline; an optional function update(t) drives numbers and counters.";
+"Titik pusat" = "Anchor point";
+"Titik pusat putar & skala" = "Pivot for rotation and scale";
+"Seret untuk memindah titik pusat" = "Drag to move the anchor point";

@@ -185,6 +185,20 @@ public struct Layer: Codable, Identifiable, Equatable {
             .concatenating(CGAffineTransform(translationX: v(.x, t) + w.dx, y: v(.y, t) + w.dy))
     }
 
+    /// Moves the pivot (0…1 of the layer's box) without moving the layer: position shifts to compensate. Exact at `t`
+    /// (and everywhere when scale/rotation aren't animated); an animated anchor becomes this fixed one.
+    public mutating func setAnchor(x ax: Double, y ay: Double, at t: Double) {
+        let before = CGPoint.zero.applying(localTransform(at: t))
+        tracks[.anchorX] = Track(ax); tracks[.anchorY] = Track(ay)
+        let after = CGPoint.zero.applying(localTransform(at: t))
+        for (p, d) in [(Prop.x, before.x - after.x), (.y, before.y - after.y)] {
+            var tr = tracks[p] ?? Track(p.fallback)
+            tr.base += d
+            for k in tr.keys.keys { tr.keys[k]!.value += d }
+            tracks[p] = tr
+        }
+    }
+
     private func clampSkew(_ deg: Double) -> Double { min(max(deg, -80), 80) * .pi / 180 } // tan blows up at 90°
 
     /// Moves every property's key at `from` to `to`; refuses (false) if any of them already has a key at `to`.

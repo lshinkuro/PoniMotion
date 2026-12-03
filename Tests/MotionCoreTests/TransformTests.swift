@@ -77,3 +77,19 @@ final class IdleTests: XCTestCase {
         XCTAssertEqual(l.wiggle(at: 2.3).scale, 1)
     }
 }
+
+final class AnchorTests: XCTestCase {
+    func testMovingTheAnchorKeepsTheLayerInPlace() {
+        var l = Project.newLayer(.rectangle, in: Project()) // 300×300 at (960, 540)
+        l.tracks[.rotation] = Track(30); l.tracks[.scale] = Track(1.5)
+        l.tracks[.x]!.keys[0] = Key(value: 960, easing: .linear); l.tracks[.x]!.keys[2] = Key(value: 1260, easing: .linear)
+        let corners = [CGPoint.zero, CGPoint(x: 300, y: 300)]
+        let before = corners.map { $0.applying(l.localTransform(at: 1)) }
+        l.setAnchor(x: 0, y: 0, at: 1)
+        let after = corners.map { $0.applying(l.localTransform(at: 1)) }
+        for (a, b) in zip(before, after) { XCTAssertEqual(a.x, b.x, accuracy: 1e-6); XCTAssertEqual(a.y, b.y, accuracy: 1e-6) }
+        XCTAssertEqual(l.v(.anchorX, 1), 0); XCTAssertEqual(l.v(.anchorY, 1), 0)
+        XCTAssertEqual(CGPoint.zero.applying(l.localTransform(at: 1)).x, l.v(.x, 1), accuracy: 1e-6) // the pivot is now the corner
+        XCTAssertEqual(l.v(.x, 2) - l.v(.x, 0), 300, accuracy: 1e-6) // the motion path keeps its shape
+    }
+}
