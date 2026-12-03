@@ -15,6 +15,7 @@ import MotionCore
     var showingWebImages = false
     var showingIcons = false
     var showingStickers = false
+    var showingRecorder = false
     var penPoints: [PathPoint] = [] // canvas space, while drawing a path
 
     /// Ends the pen: ≥2 points become a path layer (closed when the last click hit the first point).
@@ -110,14 +111,15 @@ import MotionCore
     /// A video/audio layer for imported media: fitted inside the canvas, clamped to the project's length.
     /// CapCut-style: a video goes after the last video clip and the project grows to fit it. Music starts at 0;
     /// it only sets the length of an empty project (otherwise a long song is cut at the project's end).
-    func addMedia(_ m: MediaInfo, name: String? = nil) {
+    /// `at` places it at that time instead (a voice recording at the playhead), growing the project to fit.
+    func addMedia(_ m: MediaInfo, name: String? = nil, at: Double? = nil) {
         var l = Project.newLayer(m.isVideo ? .video : .audio, in: doc)
         l.name = name ?? (m.isVideo ? tr("Video") : tr("Audio")) + " \(doc.layers.count + 1)"
         l.media = m.name; l.mediaDuration = m.duration; l.hasAudio = m.hasAudio
         let videos = doc.layers.filter { $0.kind == .video }
-        let start = m.isVideo ? videos.map(\.outPoint).max() ?? 0 : 0
+        let start = at ?? (m.isVideo ? videos.map(\.outPoint).max() ?? 0 : 0)
         let length = max(m.duration, 1 / doc.fps)
-        if m.isVideo || doc.layers.isEmpty { edit { $0.duration = min(max($0.duration, start + length), 3600) } }
+        if m.isVideo || doc.layers.isEmpty || at != nil { edit { $0.duration = min(max($0.duration, start + length), 3600) } }
         l.inPoint = doc.snap(start)
         l.outPoint = min(doc.duration, max(doc.snap(start + length), l.inPoint + 1 / doc.fps))
         if m.isVideo, m.size.width > 0, m.size.height > 0 {

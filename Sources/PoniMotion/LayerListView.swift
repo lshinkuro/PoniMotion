@@ -129,6 +129,7 @@ struct AddLayerButtons: View {
         Button("Gambar dari internet…") { editor.showingWebImages = true }.keyboardShortcut("i", modifiers: [.command, .shift])
         Button("Ikon…") { editor.showingIcons = true }.keyboardShortcut("k", modifiers: [.command, .shift])
         Button("Stiker karakter & benda…") { editor.showingStickers = true }.keyboardShortcut("j", modifiers: [.command, .shift])
+        Button("Rekam suara…") { editor.showingRecorder = true }.keyboardShortcut("r", modifiers: [.command, .shift])
     }
 }
 

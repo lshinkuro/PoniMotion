@@ -459,3 +459,10 @@
 "Melayang naik-turun pelan seperti balon." = "Drifts gently up and down like a balloon.";
 "Langkah jalan: naik-turun kecil sambil miring bergantian. Gabungkan dengan gerak posisi." = "Walking steps: small bobs with an alternating tilt. Combine with position motion.";
 "Membuat bentuk, teks, atau ikon terlihat menggembung seperti lempung atau balon (claymorphism)." = "Makes shapes, text or icons look inflated like clay or a balloon (claymorphism).";
+"Rekam suara" = "Record voice";
+"Rekam suara…" = "Record voice…";
+"Rekaman" = "Recording";
+"Spasi untuk mulai/berhenti. Rekaman masuk di posisi playhead." = "Space to start/stop. The recording lands at the playhead.";
+"Izin mikrofon ditolak. Aktifkan di System Settings > Privacy & Security > Microphone." = "Microphone access was denied. Turn it on in System Settings > Privacy & Security > Microphone.";
+"Mikrofon tidak bisa dipakai." = "The microphone can't be used.";
+"Rekaman gagal disimpan." = "The recording couldn't be saved.";

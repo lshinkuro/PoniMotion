@@ -588,6 +588,13 @@ import MotionCore
             let ad = try await at.first?.load(.timeRange).duration.seconds ?? 0
             check(at.count == 1 && vt.count == 1 && abs(ad - 1) < 0.1, "mp4 with mixed audio (audio \(ad)s)")
 
+            // a voice recording lands at the playhead and the project grows to fit it
+            let rec = Editor()
+            rec.add(.star); rec.edit { $0.duration = 3 }
+            rec.addMedia(try await MediaStore.importMedia(toneURL2, into: rec.mediaRoot), name: "Rekaman", at: 2.5)
+            let take = rec.doc.layers.last
+            check(take?.kind == .audio && take?.inPoint == 2.5 && abs((take?.outPoint ?? 0) - 4.5) < 0.05 && rec.doc.duration >= 4.5, "recording at playhead")
+
             let gif = vidDir.appendingPathComponent("a.gif")
             try await exportProject(ex.doc, to: gif, options: ExportOptions(format: .gif), mediaRoot: ex.mediaRoot)
             let gsrc = CGImageSourceCreateWithURL(gif as CFURL, nil)
