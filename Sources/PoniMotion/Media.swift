@@ -17,6 +17,11 @@ enum MediaStore {
         let name = "\(UUID().uuidString).\(src.pathExtension.lowercased())"
         let dst = root.appendingPathComponent(name)
         try FileManager.default.copyItem(at: src, to: dst)
+        if isFragmented(dst) {
+            let fixed = try await remuxed(dst)
+            defer { try? FileManager.default.removeItem(at: fixed) }
+            return try await importMedia(fixed, into: root)
+        }
         let asset = AVURLAsset(url: dst)
         let duration = try await asset.load(.duration).seconds
         let video = try await asset.loadTracks(withMediaType: .video).first
@@ -28,6 +33,36 @@ enum MediaStore {
             size = CGSize(width: abs(r.width), height: abs(r.height))
         }
         return MediaInfo(name: name, isVideo: video != nil, hasAudio: audio != nil, duration: duration.isFinite ? duration : 0, size: size)
+    }
+
+    /// Fragmented MP4 (DASH downloads, often renamed .mp3/.m4a) has no seek index: playback stops when the preview
+    /// or export starts past the first fragment. Detected by a top-level `moof` box.
+    static func isFragmented(_ url: URL) -> Bool {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? h.close() }
+        var at: UInt64 = 0
+        for _ in 0..<64 { // the first boxes are enough: ftyp, moov, sidx, then moof
+            try? h.seek(toOffset: at)
+            guard let b = try? h.read(upToCount: 16), b.count >= 8 else { return false }
+            var size = b.prefix(4).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+            if size == 1, b.count == 16 { size = b[8..<16].reduce(UInt64(0)) { $0 << 8 | UInt64($1) } }
+            let type = String(decoding: b[4..<8], as: UTF8.self)
+            if type == "moof" { return true }
+            guard size >= 8, type.allSatisfy({ $0.isASCII }) else { return false }
+            at += size
+        }
+        return false
+    }
+
+    /// Rewrites the file as a regular, seekable MP4/M4A without re-encoding; the fragmented copy is removed.
+    private static func remuxed(_ url: URL) async throws -> URL {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let asset = AVURLAsset(url: url)
+        let video = try await !asset.loadTracks(withMediaType: .video).isEmpty
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(video ? "mp4" : "m4a")")
+        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else { throw CocoaError(.fileReadCorruptFile) }
+        try await ex.export(to: out, as: video ? .mp4 : .m4a)
+        return out
     }
 }
 
@@ -90,6 +125,7 @@ enum MediaStore {
     }
 
     static func stop() { players.values.forEach { $0.pause() }; players = [:] }
+    static func position(_ id: UUID) -> Double? { players[id]?.currentTime().seconds }
 }
 
 @MainActor func pickMedia(into editor: Editor, musicOnly: Bool = false) {

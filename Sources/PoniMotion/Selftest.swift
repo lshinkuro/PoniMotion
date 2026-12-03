@@ -729,6 +729,37 @@ import MotionCore
             let secs = try await AVURLAsset(url: voiceURL).load(.duration).seconds
             check(secs > 1 && secs < 10, "narration spoken (\(secs)s)")
         } catch { check(false, "narration spoken \(error)") }
+        do { // ←/→ and Home while playing jump and keep playing; paused they still step one frame
+            let e = Editor()
+            e.edit { $0.duration = 20 }; e.showingHome = false; e.time = 5; e.playing = true
+            e.step(frames: 1); let a = e.time
+            e.step(frames: -10); let b = e.time
+            _ = KeyMonitor.handle(keyCode: 115, chars: "", shift: false, editor: e)
+            check(a == 6 && b == 1 && e.time == 0 && e.playing, "seek while playing (\(a), \(b), \(e.time), \(e.playing))")
+            e.playing = false; e.time = 2; e.step(frames: 1)
+            check(abs(e.time - (2 + 1 / e.doc.fps)) < 1e-9, "paused step is one frame")
+        }
+        // fragmented (DASH) audio, as YouTube downloaders save it: detected, and imported as a seekable file
+        let boxes: [(String, Int)] = [("ftyp", 24), ("moov", 40), ("moof", 16)]
+        let frag = dir.appendingPathComponent("boxes.mp4"), flat = dir.appendingPathComponent("flat.mp4")
+        try? Data(boxes.flatMap { b in withUnsafeBytes(of: UInt32(b.1).bigEndian, Array.init) + Array(b.0.utf8) + Array(repeating: 0, count: b.1 - 8) }).write(to: frag)
+        try? Data(boxes.dropLast().flatMap { b in withUnsafeBytes(of: UInt32(b.1).bigEndian, Array.init) + Array(b.0.utf8) + Array(repeating: 0, count: b.1 - 8) }).write(to: flat)
+        check(MediaStore.isFragmented(frag) && !MediaStore.isFragmented(flat), "fragmented mp4 detected")
+        if let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first(where: FileManager.default.fileExists) { // dev machines only
+            let dash = dir.appendingPathComponent("dash.mp3")
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: ffmpeg)
+            p.arguments = ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=30", "-c:a", "aac", "-f", "mp4",
+                           "-movflags", "dash+global_sidx", "-frag_duration", "10000000", dash.path] // 10 s fragments, like the real downloads
+            try? p.run(); p.waitUntilExit()
+            check(MediaStore.isFragmented(dash), "dash download detected")
+            if let m = try? await MediaStore.importMedia(dash, into: dir) {
+                let pos = await resumedPosition(m, root: dir)
+            print("music resume: played \(pos) s of 0.5")
+                check(pos > 0.3 && m.name.hasSuffix(".m4a") && !MediaStore.isFragmented(dir.appendingPathComponent(m.name)),
+                      "music resumes past the first fragment (played \(pos)s)")
+            } else { check(false, "dash download imports") }
+        }
         check(Narrator.voice(for: "Pada pagi hari gempa besar mengguncang Aceh dan sekitarnya")?.language.hasPrefix("id") == true, "indonesian voice picked")
 
         // storyTiming: scene times follow the voiced lengths; captions split the narration
@@ -1113,5 +1144,25 @@ import MotionCore
         ctx.draw(cg, in: CGRect(x: -x, y: y - cg.height + 1, width: cg.width, height: cg.height))
         let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
         return p[0] > 200 && p[1] < 50
+    }
+}
+
+extension Selftest {
+    /// Plays an audio clip from 14 s, as after a pause, then returns how far it plays on by itself in half a second.
+    @MainActor static func resumedPosition(_ m: MediaInfo, root: URL) async -> Double {
+        var d = Project()
+        var a = Project.newLayer(.audio, in: d)
+        a.media = m.name; a.mediaDuration = m.duration; a.hasAudio = true; a.outPoint = 20
+        d.layers = [a]
+        AudioPreview.stop()
+        let start = Date.now
+        while Date.now.timeIntervalSince(start) < 1 {
+            AudioPreview.tick(d, time: 14 + Date.now.timeIntervalSince(start) * 0.5, root: root)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        defer { AudioPreview.stop() }
+        let before = AudioPreview.position(a.id) ?? 0 // seeks alone move this, so also check it keeps playing on its own
+        try? await Task.sleep(for: .milliseconds(500))
+        return (AudioPreview.position(a.id) ?? 0) - before
     }
 }

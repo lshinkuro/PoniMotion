@@ -474,3 +474,4 @@
 "3D gagal dirender." = "The 3D scene could not be rendered.";
 
 "Video dibuat, tapi tanpa suara narasi: AI tidak menulis naskah adegan atau suara macOS gagal. Coba buat ulang." = "Video created, but without narration: the AI wrote no scene script or macOS speech failed. Try again.";
+"Ke awal" = "Go to start";

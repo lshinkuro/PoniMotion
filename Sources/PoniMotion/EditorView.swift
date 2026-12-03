@@ -88,6 +88,8 @@ struct EditorView: View {
             }
             // transport, centred
             HStack(spacing: 10) {
+                Button { editor.time = editor.doc.playRange.lowerBound } label: { Image(systemName: "backward.end.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).tip("Ke awal")
                 Button { editor.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
                 Button { editor.playing.toggle() } label: {
                     Image(systemName: editor.playing ? "pause.fill" : "play.fill")

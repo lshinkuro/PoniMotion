@@ -433,7 +433,8 @@ import MotionCore
     }
 
     func step(frames n: Int) {
-        playing = false
+        // while playing a frame is too small to notice: jump 1 s (⇧ 5 s) and keep playing
+        if playing { time = max(time + Double(n.signum()) * (abs(n) >= 10 ? 5 : 1), 0); return }
         time = doc.snap(doc.snap(time) + Double(n) / doc.fps)
     }
 
@@ -560,7 +561,7 @@ import MotionCore
         case 49: e.playing.toggle()                                       // space
         case 123: e.step(frames: shift ? -10 : -1)                        // ←
         case 124: e.step(frames: shift ? 10 : 1)                          // →
-        case 115: e.playing = false; e.time = 0                           // home
+        case 115: e.time = 0                                              // home (playback clamps it into the work area)
         case 119: e.playing = false; e.time = e.doc.duration              // end
         case 51 where e.selectedPoint != nil, 117 where e.selectedPoint != nil: e.deleteSelectedPoint() // ⌫ on a path point
         case 51 where !e.selectedKeys.isEmpty, 117 where !e.selectedKeys.isEmpty: e.deleteSelectedKeys() // ⌫ on timeline keys
