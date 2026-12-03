@@ -34,6 +34,18 @@ public struct Stroke: Codable, Hashable {
     public init(color: RGBA = RGBA(1, 1, 1), width: Double = 0) { self.color = color; self.width = width }
 }
 
+/// Fake 3D thickness: copies of the layer stacked behind it along `angle`, in one colour (extrude)
+/// or fading out (long shadow).
+public struct Depth: Codable, Hashable {
+    public var amount = 0.0 // px, 0 = off
+    public var angle = 45.0 // degrees, 0 = right, 90 = down
+    public var color = RGBA(0, 0, 0, 0.6)
+    public var fade = false // long shadow: copies fade towards the far end
+    public init(amount: Double = 0, angle: Double = 45, color: RGBA = RGBA(0, 0, 0, 0.6), fade: Bool = false) {
+        self.amount = amount; self.angle = angle; self.color = color; self.fade = fade
+    }
+}
+
 public enum TextAlign: String, Codable, CaseIterable { case leading, center, trailing }
 
 public struct Layer: Codable, Identifiable, Equatable {
@@ -79,6 +91,7 @@ public struct Layer: Codable, Identifiable, Equatable {
     public var transitionOut: Transition?
     public var flipX = false, flipY = false
     public var blurFill = false // video/image: blurred copy of itself fills the canvas behind it
+    public var depth = Depth()
 
     public func v(_ p: Prop, _ t: Double) -> Double { tracks[p]?.value(at: t) ?? p.fallback }
 
@@ -147,10 +160,13 @@ public struct Layer: Codable, Identifiable, Equatable {
         let s = naturalSize, w = wiggle(at: t)
         let flip = CGAffineTransform(a: flipX ? -1 : 1, b: 0, c: 0, d: flipY ? -1 : 1, tx: flipX ? s.width : 0, ty: flipY ? s.height : 0)
         return flip.concatenating(CGAffineTransform(translationX: -v(.anchorX, t) * s.width, y: -v(.anchorY, t) * s.height))
-            .concatenating(CGAffineTransform(scaleX: v(.scale, t), y: v(.scale, t)))
+            .concatenating(CGAffineTransform(scaleX: v(.scale, t) * v(.scaleX, t), y: v(.scale, t) * v(.scaleY, t)))
+            .concatenating(CGAffineTransform(a: 1, b: tan(clampSkew(v(.skewY, t))), c: tan(clampSkew(v(.skewX, t))), d: 1, tx: 0, ty: 0))
             .concatenating(CGAffineTransform(rotationAngle: (v(.rotation, t) + w.rot) * .pi / 180))
             .concatenating(CGAffineTransform(translationX: v(.x, t) + w.dx, y: v(.y, t) + w.dy))
     }
+
+    private func clampSkew(_ deg: Double) -> Double { min(max(deg, -80), 80) * .pi / 180 } // tan blows up at 90°
 
     /// Moves every property's key at `from` to `to`; refuses (false) if any of them already has a key at `to`.
     public mutating func moveKeys(from: Double, to: Double) -> Bool {
@@ -240,6 +256,7 @@ extension Layer {
         transitionIn = try c.decodeIfPresent(Transition.self, forKey: .transitionIn)
         transitionOut = try c.decodeIfPresent(Transition.self, forKey: .transitionOut)
         flipX = try get(.flipX, flipX); flipY = try get(.flipY, flipY); blurFill = try get(.blurFill, blurFill)
+        depth = try get(.depth, depth)
     }
 }
 

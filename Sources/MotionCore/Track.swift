@@ -1,14 +1,14 @@
 import Foundation
 
 public enum Prop: String, Codable, CaseIterable {
-    case x, y, scale, rotation, opacity, anchorX, anchorY
+    case x, y, scale, scaleX, scaleY, rotation, rotationX, rotationY, skewX, skewY, opacity, anchorX, anchorY
     case reveal // text only: share of characters shown (typewriter)
     case volume // video/audio
     case cropLeft, cropRight, cropTop, cropBottom // share of the content hidden at each edge, 0…0.95
     case counter // text only: the number shown for {n} / {n1}
 
     /// Value when a layer has no track for this property (older files).
-    public var fallback: Double { self == .reveal || self == .volume ? 1 : 0 }
+    public var fallback: Double { [.reveal, .volume, .scaleX, .scaleY].contains(self) ? 1 : 0 }
 }
 
 public enum Easing: String, Codable, CaseIterable {

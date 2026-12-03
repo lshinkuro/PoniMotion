@@ -326,3 +326,15 @@
 "Infografis (bawaan)" = "Infographic (built-in)";
 "Belum ada" = "None yet";
 "Buka" = "Open";
+
+/* 3D & transform */
+"Skala X" = "Scale X";
+"Skala Y" = "Scale Y";
+"Putar 3D X" = "3D Rotate X";
+"Putar 3D Y" = "3D Rotate Y";
+"Miring X" = "Skew X";
+"Miring Y" = "Skew Y";
+"3D & Bayangan" = "3D & Shadow";
+"Tebal 3D" = "3D Depth";
+"Bayangan panjang (memudar)" = "Long shadow (fades)";
+"Putar 3D X/Y ada di tab Transform." = "3D Rotate X/Y is in the Transform tab.";

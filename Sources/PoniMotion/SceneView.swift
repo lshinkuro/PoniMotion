@@ -82,7 +82,7 @@ struct SceneView: View {
             }
             ForEach(Array(copies.enumerated().reversed()), id: \.offset) { _, c in // the original ends up on top
                 let cm = c.transform.concatenating(m)
-                Group {
+                let face = { (cm: CGAffineTransform) in AnyView(Group {
                     if let fx {
                         Image(decorative: fx.image, scale: 1)
                             .frame(width: Double(fx.image.width), height: Double(fx.image.height))
@@ -97,6 +97,13 @@ struct SceneView: View {
                             .mask(alignment: .topLeading) { Rectangle().frame(width: keep.width, height: keep.height).offset(x: keep.minX, y: keep.minY) }
                             .transformEffect(cm)
                     }
+                }) }
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(l.depthSteps.enumerated().reversed()), id: \.offset) { _, d in // far end first
+                        Color(d.color).frame(width: canvas.width, height: canvas.height)
+                            .mask(alignment: .topLeading) { face(cm.concatenating(CGAffineTransform(translationX: d.dx, y: d.dy))) }
+                    }
+                    face(cm)
                 }
                 .opacity(c.opacity)
             }
@@ -108,7 +115,12 @@ struct SceneView: View {
     private func finish(_ l: Layer, _ ts: TransitionState, _ v: AnyView) -> AnyView {
         let canvas = CGSize(width: doc.width, height: doc.height)
         let box = doc.worldBounds(of: l.id, at: time) ?? CGRect(origin: .zero, size: canvas)
+        let a = doc.anchorPoint(of: l.id, at: time)
+        let pivot = UnitPoint(x: a.x / canvas.width, y: a.y / canvas.height)
+        // shortcut: 3D tilt is drawn only (clicks and the selection box use the flat shape), fine for small tilts
         return AnyView(v
+            .rotation3DEffect(.degrees(l.v(.rotationX, time)), axis: (1, 0, 0), anchor: pivot, perspective: 0.6)
+            .rotation3DEffect(.degrees(l.v(.rotationY, time)), axis: (0, 1, 0), anchor: pivot, perspective: 0.6)
             .brightness(ts.brightness)
             .blur(radius: ts.blur)
             .opacity(l.v(.opacity, time) * ts.opacity)
@@ -126,6 +138,19 @@ struct SceneView: View {
             .frame(width: canvas.width, height: canvas.height, alignment: .topLeading))
     }
 
+}
+
+extension Layer {
+    /// Offsets and colours of the extrude / long-shadow copies, nearest first (about 1 px apart, at most 120).
+    var depthSteps: [(dx: Double, dy: Double, color: RGBA)] {
+        guard depth.amount >= 1 else { return [] }
+        let n = min(Int(depth.amount), 120), step = depth.amount / Double(n), r = depth.angle * .pi / 180
+        return (1...n).map { i in
+            var c = depth.color
+            if depth.fade { c.a *= 1 - Double(i - 1) / Double(n) }
+            return (cos(r) * step * Double(i), sin(r) * step * Double(i), c)
+        }
+    }
 }
 
 struct LayerView: View {

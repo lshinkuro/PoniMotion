@@ -25,7 +25,7 @@ struct AISpec: Codable {
 
     static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image]
     static let pictureKinds = ["image", "icon", "map"] // all become image layers
-    static let props: [Prop] = [.x, .y, .scale, .rotation, .opacity, .reveal, .counter]
+    static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter]
 
     /// Pictures for image/icon/map layers (their `text` is the photo query, SF Symbol name or place), keyed by layer index.
     /// Layers whose picture fails are left out; `apply` turns them into plain rectangles.
@@ -79,7 +79,7 @@ struct AISpec: Codable {
                 l.inPoint = d.snap(c(s.inPoint, 0...d.duration, 0))
                 l.outPoint = max(d.snap(c(s.outPoint, 0...d.duration, d.duration)), l.inPoint + 1 / d.fps)
                 let ranges: [Prop: ClosedRange<Double>] = [.x: -4000...6000, .y: -4000...6000, .scale: 0...20, .rotation: -3600...3600,
-                                                           .opacity: 0...1, .reveal: 0...1, .counter: -1e12...1e12]
+                                                           .rotationX: -360...360, .rotationY: -360...360, .opacity: 0...1, .reveal: 0...1, .counter: -1e12...1e12]
                 let statics: [Prop: Double] = [.x: s.x, .y: s.y, .scale: s.scale, .rotation: s.rotation, .opacity: s.opacity]
                 for (p, v) in statics { l.tracks[p] = Track(c(v, ranges[p]!, p.fallback)) }
                 for k in s.keyframes {
@@ -197,6 +197,7 @@ enum AIClient {
         Counters: a text layer whose `text` contains {n} (whole number) or {n1} (one decimal) shows the `counter` property —
         animate `counter` from 0 to the number, e.g. text "{n} jiwa" with counter keyframes 0 → 230000.
         `fill` linear/radial blends `color` → `color2`. Colours are #RRGGBB. `reveal` (0–1) types text out.
+        rotationX / rotationY tilt a layer in 3D with perspective (degrees, e.g. a card flip 0 → 180, or a slight 15–30° tilt for depth).
         Animate with keyframes (a property's keyframes override its static value). Use easing to make motion feel alive:
         back/elastic/bounce for pops, easyEase for smooth moves. Keep important content inside the canvas.
         Effect params use the names: \(EffectKind.allCases.map { "\($0.rawValue)(\($0.params.map(\.id).joined(separator: ",")))" }.joined(separator: " "))

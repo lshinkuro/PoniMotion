@@ -730,6 +730,22 @@ import MotionCore
         check(rt.layers[0].keyframes.map(\.time) == [3, 7], "story keyframes stretched per scene (\(rt.layers[0].keyframes.map(\.time)))")
         let caps = Captions.chunks(lines[0], maxChars: 30)
         check(caps.map(\.text) == ["satu dua tiga empat lima enam", "tujuh delapan"] && caps.first?.start == 0 && caps.last?.end == 6, "captions chunked")
+        do { // 3D tilt and extrude really draw (also in export, which uses the same SceneView)
+            var d = Project(); d.aspect = .square; d.background = RGBA(0, 0, 0, 1)
+            var t = Project.newLayer(.text, in: d); t.text = "3D"; t.fontSize = 300; t.color = RGBA(1, 1, 1)
+            d.layers = [t]
+            let flat = render(d, time: 0)
+            d.layers[0].tracks[.rotationY] = Track(50)
+            let tilted = render(d, time: 0)
+            d.layers[0].tracks[.rotationY] = nil
+            d.layers[0].depth = Depth(amount: 40, angle: 45, color: RGBA(1, 0, 0))
+            let extruded = render(d, time: 0)
+            check(flat != nil && tilted.map { differingPixels(flat!, $0) } ?? 0 > 500, "3D rotation draws")
+            check(flat != nil && extruded.map { differingPixels(flat!, $0) } ?? 0 > 500, "extrude draws")
+            check(d.layers[0].depthSteps.count == 40 && Depth(amount: 10, fade: true).amount == 10, "depth steps")
+            var fading = d.layers[0]; fading.depth.fade = true
+            check(fading.depthSteps.last!.color.a < fading.depthSteps.first!.color.a, "long shadow fades")
+        }
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt

@@ -1,0 +1,28 @@
+import XCTest
+@testable import MotionCore
+
+final class TransformTests: XCTestCase {
+    func testScaleXYAndSkew() {
+        var l = Project.newLayer(.rectangle, in: Project())
+        l.width = 100; l.height = 100
+        l.tracks[.x] = Track(0); l.tracks[.y] = Track(0); l.tracks[.anchorX] = Track(0); l.tracks[.anchorY] = Track(0)
+        l.tracks[.scaleX] = Track(2)
+        XCTAssertEqual(CGPoint(x: 100, y: 100).applying(l.localTransform(at: 0)), CGPoint(x: 200, y: 100))
+        l.tracks[.scaleX] = nil
+        l.tracks[.skewX] = Track(45) // x shifts by y · tan 45°
+        let p = CGPoint(x: 0, y: 100).applying(l.localTransform(at: 0))
+        XCTAssertEqual(p.x, 100, accuracy: 1e-9); XCTAssertEqual(p.y, 100, accuracy: 1e-9)
+        l.tracks[.skewX] = Track(90) // clamped, never infinite
+        XCTAssertTrue(CGPoint(x: 0, y: 100).applying(l.localTransform(at: 0)).x.isFinite)
+    }
+
+    func testOldFilesGetNeutral3D() throws {
+        let l = Project.newLayer(.text, in: Project())
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(l)) as! [String: Any]
+        json["depth"] = nil
+        let back = try JSONDecoder().decode(Layer.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(back.depth, Depth())
+        XCTAssertEqual(back.v(.scaleX, 0), 1)
+        XCTAssertEqual(back.v(.rotationY, 0), 0)
+    }
+}

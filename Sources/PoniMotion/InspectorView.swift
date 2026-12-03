@@ -32,7 +32,8 @@ struct InspectorView: View {
     private func transform(_ l: Layer) -> some View {
         let d = editor.doc
         let ranges: [Prop: ClosedRange<Double>] = [
-            .x: -d.width...(2 * d.width), .y: -d.height...(2 * d.height), .scale: 0...5,
+            .x: -d.width...(2 * d.width), .y: -d.height...(2 * d.height), .scale: 0...5, .scaleX: 0...5, .scaleY: 0...5,
+            .rotationX: -180...180, .rotationY: -180...180, .skewX: -60...60, .skewY: -60...60,
             .rotation: -720...720, .opacity: 0...1, .anchorX: 0...1, .anchorY: 0...1, .counter: 0...1_000_000,
         ]
         let rows = Prop.allCases.filter { ($0 != .reveal || l.kind == .text) && ($0 != .counter || l.text.contains("{n")) && ![.volume, .cropLeft, .cropRight, .cropTop, .cropBottom].contains($0) }.map { ($0, $0.label, ranges[$0] ?? 0...1) }
@@ -248,6 +249,18 @@ struct InspectorView: View {
                 }
                 Toggle(tr("Klip ke layer di bawahnya"), isOn: layerBinding(l, \.mask, "mask"))
                     .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
+            }
+            if ![.group, .audio].contains(l.kind) {
+                Card(title: "3D & Bayangan", icon: "cube.fill") {
+                    number("Tebal 3D", l, \.depth.amount, 0...200)
+                    if l.depth.amount > 0 {
+                        number("Arah", l, \.depth.angle, -180...180)
+                        field("Warna") { colorPicker(l.depth.color, key: "depth") { c in set(l, \.depth.color, c) }; Spacer() }
+                        Toggle(tr("Bayangan panjang (memudar)"), isOn: layerBinding(l, \.depth.fade, "depthFade"))
+                            .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
+                    }
+                    Text("Putar 3D X/Y ada di tab Transform.").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
             }
             if ![.image, .group, .video, .audio].contains(l.kind) {
                 Card(title: "Isi", icon: "drop.fill") {
