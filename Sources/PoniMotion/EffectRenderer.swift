@@ -31,7 +31,7 @@ import MotionCore
     }
 
     static func render(_ l: Layer, reveal: Int? = nil, frame: CGImage? = nil, at t: Double) -> (image: CGImage, pad: Double)? {
-        guard let raster = frame.map({ videoRaster(l, $0) }) ?? raster(l, reveal: reveal) else { return nil }
+        guard let raster = frame.map({ videoRaster(l, $0) }) ?? raster(l, reveal: reveal, at: t) else { return nil }
         return chain(raster, effects: l.effects, pad: pad(l, t), at: t)
     }
 
@@ -61,7 +61,7 @@ import MotionCore
         let kind: LayerKind, color: RGBA, text: String, fontSize: Double, fontName: String?, alignment: TextAlign, tracking: Double
         let cornerRadius: Double, width: Double, height: Double, sides: Int, innerRadius: Double, fill: Fill, stroke: Stroke, image: Data?
         let reveal: Int?
-        var lineSpacing = 0.0, textBox = TextBox(), symbol: String?
+        var lineSpacing = 0.0, textBox = TextBox(), symbol: String?, letterAnim = LetterAnimation(), animT: Double?
     }
 
     /// A video frame changes every frame, so it is drawn at layer size without caching.
@@ -72,14 +72,15 @@ import MotionCore
         return r.cgImage
     }
 
-    private static func raster(_ l: Layer, reveal: Int?) -> CGImage? {
+    private static func raster(_ l: Layer, reveal: Int?, at t: Double) -> CGImage? {
+        let animT: Double? = l.kind == .text && l.letterAnim.kind != .none ? t : nil // animated letters change every frame
         let s = l.naturalSize
         let key = ContentKey(kind: l.kind, color: l.color, text: l.text, fontSize: l.fontSize, fontName: l.fontName, alignment: l.alignment,
                              tracking: l.tracking, cornerRadius: l.cornerRadius, width: l.width, height: l.height, sides: l.sides,
                              innerRadius: l.innerRadius, fill: l.fill, stroke: l.stroke, image: l.imageData, reveal: reveal,
-                             lineSpacing: l.lineSpacing, textBox: l.textBox, symbol: l.symbol)
+                             lineSpacing: l.lineSpacing, textBox: l.textBox, symbol: l.symbol, letterAnim: l.letterAnim, animT: animT)
         if let hit = rasters[key] { return hit }
-        let r = ImageRenderer(content: LayerView(layer: l, reveal: reveal).frame(width: s.width, height: s.height))
+        let r = ImageRenderer(content: LayerView(layer: l, reveal: reveal, time: t).frame(width: s.width, height: s.height))
         r.scale = 1
         guard let cg = r.cgImage else { return nil }
         if rasters.count > 64 { rasters.removeAll() } // shortcut: wholesale eviction; switch to LRU if editing many effect layers stutters

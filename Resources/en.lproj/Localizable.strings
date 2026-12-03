@@ -412,3 +412,19 @@
 "Ubah (buat salinan)…" = "Edit (make a copy)…";
 "Kembalikan ke bawaan" = "Restore built-in";
 "Skill bawaan (Infografis / Animasi) selalu aktif dan bisa kamu ubah. Tambah skill sendiri: impor file .md." = "Built-in skills (Infographic / Animation) are always on and editable. Add your own: import .md files.";
+
+/* Letter animation */
+"Animasi huruf" = "Letter animation";
+"Urutan" = "Order";
+"Jeda antar huruf" = "Delay between letters";
+"Durasi per huruf" = "Duration per letter";
+"Juga saat keluar" = "Also on exit";
+"Muncul" = "Fade";
+"Naik" = "Rise";
+"Turun" = "Drop";
+"Geser" = "Slide";
+"Gelombang" = "Wave";
+"Maju" = "Forward";
+"Mundur" = "Backward";
+"Dari tengah" = "From centre";
+"Acak" = "Random";

@@ -16,7 +16,7 @@ struct AISpec: Codable {
         var keyframes: [KF]
         var effects: [FX]
         // look (optional so older replies and fixtures still decode; the schema requires them)
-        var style, font, strokeColor, depthColor, blend, transitionIn, transitionOut: String?
+        var style, font, strokeColor, depthColor, blend, transitionIn, transitionOut, letterAnimation, letterOrder: String?
         var strokeWidth, depth, gradientAngle, sides, letterSpacing, transitionDuration: Double?
         var textBox: Bool?
     }
@@ -37,7 +37,7 @@ struct AISpec: Codable {
     static let editActions = ["update", "delete", "split"]
     static let editFields = ["name", "text", "color", "fontSize", "x", "y", "scale", "rotation", "rotationX", "rotationY", "opacity",
                              "start", "inPoint", "outPoint", "speed", "volume", "muted", "hidden", "reversed", "transitionIn", "transitionOut",
-                             "filter", "style", "depth", "blurFill"]
+                             "filter", "style", "depth", "blurFill", "letterAnimation"]
 
     /// Fonts the model may pick: a varied, curated set, limited to what this Mac has.
     static let fonts: [String] = ["Avenir Next", "Futura", "Helvetica Neue", "Didot", "Bodoni 72", "Baskerville", "Georgia", "Optima",
@@ -146,6 +146,9 @@ struct AISpec: Codable {
             if let f = s.font, AISpec.fonts.contains(f) { l.fontName = f }
             if s.textBox == true { l.textBox.on = true }
             if let t = c(s.letterSpacing, -20...100) { l.tracking = t }
+            if let k = s.letterAnimation.flatMap(LetterAnimation.Kind.init(rawValue:)) {
+                l.letterAnim = LetterAnimation(kind: k, order: s.letterOrder.flatMap(LetterAnimation.Order.init(rawValue:)) ?? .forward)
+            }
         }
         if let n = c(s.sides, 3...24), l.kind == .star || l.kind == .polygon { l.sides = Int(n) }
         if let b = s.blend.flatMap(MotionCore.BlendMode.init(rawValue:)) { l.blend = b }
@@ -209,6 +212,7 @@ struct AISpec: Codable {
                 case "style": if let p = StylePreset(rawValue: ch.text), ![.image, .video, .audio, .group].contains(l.kind) || l.symbol != nil { p.apply(to: &l) }
                 case "depth": if let v = c(n, 0...200) { l.depth.amount = v }
                 case "blurFill": if l.kind == .video || l.kind == .image { l.blurFill = on }
+                case "letterAnimation": if l.kind == .text, let k = LetterAnimation.Kind(rawValue: ch.text) { l.letterAnim.kind = k }
                 default: break
                 }
             }
@@ -258,6 +262,8 @@ struct AISpec: Codable {
         layer["transitionIn"] = ["type": "string", "enum": transitions]; layer["transitionOut"] = ["type": "string", "enum": transitions]
         layer["strokeColor"] = str; layer["depthColor"] = str
         layer["textBox"] = ["type": "boolean"]
+        layer["letterAnimation"] = ["type": "string", "enum": LetterAnimation.Kind.allCases.map(\.rawValue)]
+        layer["letterOrder"] = ["type": "string", "enum": LetterAnimation.Order.allCases.map(\.rawValue)]
         let change = obj(["field": ["type": "string", "enum": editFields], "number": num, "text": str])
         let edit = obj(["layer": str, "action": ["type": "string", "enum": editActions], "at": num, "changes": ["type": "array", "items": change],
                         "keyframes": ["type": "array", "items": kf], "effects": ["type": "array", "items": fx]])
@@ -337,7 +343,7 @@ enum AIClient {
         Put changes to existing layers in `edits`, in order; put only genuinely new layers (titles, captions, stickers, shapes) in `layers`.
         Each edit: `layer` = the id, `action` = "update" | "delete" | "split" (cut the clip in two at `at` seconds; the second half
         gets the id + "b", e.g. "A1B2C3b", so later edits can change or delete it). For update, `changes` hold {field, number, text}:
-        name/text/color(text #RRGGBB)/style(text: one of \(StylePreset.allCases.map(\.rawValue).joined(separator: ",")))/
+        name/text/color(text #RRGGBB)/letterAnimation(text: none, fade, rise, drop, slide, pop, blur, spin, wave)/style(text: one of \(StylePreset.allCases.map(\.rawValue).joined(separator: ",")))/
         filter(text: one of \(FilterPreset.allCases.map(\.rawValue).joined(separator: ",")))/
         transitionIn, transitionOut (text: one of \(TransitionKind.allCases.map(\.rawValue).joined(separator: ",")) or "none", number = seconds) use `text`;
         fontSize, x, y, scale, rotation, rotationX, rotationY, opacity, volume (0–1), depth (3D thickness px),
@@ -382,6 +388,8 @@ enum AIClient {
         for playful, Impact for bold, Menlo for tech); `textBox` puts a rounded box behind text; `letterSpacing` in px; `gradientAngle` for linear fills;
         `sides` for stars/polygons; `blend` for compositing (screen/add for light, multiply for shadows);
         `transitionIn`/`transitionOut` (+ `transitionDuration` s) are entrance/exit transitions on top of keyframes.
+        `letterAnimation` animates text letter by letter from the layer's inPoint (fade, rise, drop, slide, pop, blur, spin; wave keeps
+        letters bobbing) in `letterOrder` (forward, backward, center, random) — great for titles; use "none" for plain text.
         rotationX / rotationY tilt a layer in 3D with perspective (degrees, e.g. a card flip 0 → 180, or a slight 15–30° tilt for depth).
         Animate with keyframes (a property's keyframes override its static value). Use easing to make motion feel alive:
         back/elastic/bounce for pops, easyEase for smooth moves. Keep important content inside the canvas.

@@ -104,6 +104,7 @@ public struct Layer: Codable, Identifiable, Equatable {
     public var blurFill = false // video/image: blurred copy of itself fills the canvas behind it
     public var depth = Depth()
     public var lineSpacing = 0.0 // text: extra px between lines
+    public var letterAnim = LetterAnimation() // text: per-letter entrance/exit
     public var symbol: String? // image layer drawn as this SF Symbol (vector icon, takes fill/stroke colours)
     public var textBox = TextBox()
 
@@ -275,6 +276,7 @@ extension Layer {
         depth = try get(.depth, depth)
         lineSpacing = try get(.lineSpacing, lineSpacing); textBox = try get(.textBox, textBox)
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+        letterAnim = try get(.letterAnim, letterAnim)
     }
 }
 

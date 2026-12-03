@@ -266,6 +266,28 @@ struct InspectorView: View {
                 Toggle(tr("Klip ke layer di bawahnya"), isOn: layerBinding(l, \.mask, "mask"))
                     .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
             }
+            if l.kind == .text {
+                Card(title: "Animasi huruf", icon: "character.cursor.ibeam") {
+                    field("Jenis") {
+                        Picker("", selection: layerBinding(l, \.letterAnim.kind, "letterKind")) {
+                            ForEach(LetterAnimation.Kind.allCases, id: \.self) { Text(tr($0.label)).tag($0) }
+                        }
+                        .labelsHidden()
+                    }
+                    if l.letterAnim.kind != .none {
+                        field("Urutan") {
+                            Picker("", selection: layerBinding(l, \.letterAnim.order, "letterOrder")) {
+                                ForEach(LetterAnimation.Order.allCases, id: \.self) { Text(tr($0.label)).tag($0) }
+                            }
+                            .labelsHidden()
+                        }
+                        number("Jeda antar huruf", l, \.letterAnim.stagger, 0...0.5)
+                        number("Durasi per huruf", l, \.letterAnim.duration, 0.05...3)
+                        Toggle(tr("Juga saat keluar"), isOn: layerBinding(l, \.letterAnim.exit, "letterExit"))
+                            .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
+                    }
+                }
+            }
             if ![.group, .audio].contains(l.kind) {
                 Card(title: "3D & Bayangan", icon: "cube.fill") {
                     number("Tebal 3D", l, \.depth.amount, 0...200)

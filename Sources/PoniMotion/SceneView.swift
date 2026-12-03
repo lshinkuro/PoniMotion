@@ -92,7 +92,7 @@ struct SceneView: View {
                             }
                             .transformEffect(CGAffineTransform(translationX: -fx.pad, y: -fx.pad).concatenating(cm))
                     } else {
-                        LayerView(layer: l, reveal: reveal, frame: frame)
+                        LayerView(layer: l, reveal: reveal, frame: frame, time: time)
                             .frame(width: s.width, height: s.height)
                             .mask(alignment: .topLeading) { Rectangle().frame(width: keep.width, height: keep.height).offset(x: keep.minX, y: keep.minY) }
                             .transformEffect(cm)
@@ -158,6 +158,7 @@ struct LayerView: View {
     /// Typewriter: characters shown; the rest is laid out but transparent so nothing moves.
     var reveal: Int?
     var frame: CGImage? = nil // video layers
+    var time = 0.0 // per-letter text animation
 
     var body: some View {
         switch layer.kind {
@@ -219,21 +220,38 @@ struct LayerView: View {
             let cut = attr.index(attr.startIndex, offsetByCharacters: max(reveal, 0))
             attr[cut...].foregroundColor = .clear
         }
-        func line() -> some View {
-            Text(attr).font(font).tracking(layer.tracking).lineSpacing(layer.lineSpacing).multilineTextAlignment(align.0).fixedSize()
-        }
         let w = layer.stroke.width
-        return ZStack {
-            // shortcut: stroke = 8 offset copies; fine up to ~10% of the font size, real outlines need Core Text paths
-            if w > 0 {
-                ForEach(0..<8, id: \.self) { i in
-                    let a = Double(i) / 8 * 2 * .pi
-                    line().foregroundStyle(Color(layer.stroke.color)).offset(x: cos(a) * w, y: sin(a) * w)
+        func glyphs<V: View>(_ t: V) -> some View {
+            ZStack {
+                // shortcut: stroke = 8 offset copies; fine up to ~10% of the font size, real outlines need Core Text paths
+                if w > 0 {
+                    ForEach(0..<8, id: \.self) { i in
+                        let a = Double(i) / 8 * 2 * .pi
+                        t.foregroundStyle(Color(layer.stroke.color)).offset(x: cos(a) * w, y: sin(a) * w)
+                    }
+                }
+                t.foregroundStyle(fill)
+            }
+        }
+        let content: AnyView
+        if layer.letterAnim.kind == .none {
+            content = AnyView(glyphs(Text(attr).font(font).tracking(layer.tracking).lineSpacing(layer.lineSpacing))
+                .multilineTextAlignment(align.0).fixedSize()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align.1))
+        } else { // each letter on its own, at its resting place, moved by the animator
+            let places = layer.letterPlaces(layer.text), states = layer.letterStates(places.count, at: time)
+            content = AnyView(ZStack(alignment: .topLeading) {
+                ForEach(places.indices, id: \.self) { i in
+                    let p = places[i], st = states[i]
+                    glyphs(Text(p.char).font(font)).fixedSize()
+                        .scaleEffect(st.scale).rotationEffect(.degrees(st.rotation)).blur(radius: st.blur)
+                        .opacity(reveal.map { p.index < $0 ? st.opacity : 0 } ?? st.opacity)
+                        .offset(x: p.x + st.dx, y: p.y + st.dy)
                 }
             }
-            line().foregroundStyle(fill)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align.1)
+        return content
         .padding(.horizontal, w)
         .padding(layer.textBox.on ? layer.textBox.padding : 0)
         .background {

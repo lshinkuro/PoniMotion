@@ -260,3 +260,30 @@ struct BottomPanel: View {
         }
     }
 }
+
+extension LetterAnimation.Kind {
+    var label: String {
+        switch self {
+        case .none: "Tidak ada"
+        case .fade: "Muncul"
+        case .rise: "Naik"
+        case .drop: "Turun"
+        case .slide: "Geser"
+        case .pop: "Pop"
+        case .blur: "Blur"
+        case .spin: "Putar"
+        case .wave: "Gelombang"
+        }
+    }
+}
+
+extension LetterAnimation.Order {
+    var label: String {
+        switch self {
+        case .forward: "Maju"
+        case .backward: "Mundur"
+        case .center: "Dari tengah"
+        case .random: "Acak"
+        }
+    }
+}
