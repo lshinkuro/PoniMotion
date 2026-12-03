@@ -338,8 +338,11 @@ struct AIPanel: View {
             if let error { Text(error).font(.callout).foregroundStyle(Color(hex: 0xF43F5E)) }
             HStack {
                 Picker("", selection: $model) { ForEach(AIClient.models, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().frame(width: 180)
-                Button { Skills.reveal() } label: { Label(tr("Skill"), systemImage: "graduationcap") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                Menu {
+                    Button(tr("Impor .md…")) { Skills.pick() }
+                    Button(tr("Buka folder skill")) { Skills.reveal() }
+                } label: { Label(tr("Skill"), systemImage: "graduationcap") }
+                    .menuStyle(.borderlessButton).fixedSize().foregroundStyle(.secondary)
                     .tip(story ? "Skill infografis sudah aktif. Tambah skill sendiri: taruh file .md di folder ini." : "Tambah skill sendiri: taruh file .md di folder ini.")
                 Spacer()
                 Button(tr("Batal")) { job?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)

@@ -732,6 +732,17 @@ import MotionCore
         check(caps.map(\.text) == ["satu dua tiga empat lima enam", "tujuh delapan"] && caps.first?.start == 0 && caps.last?.end == 6, "captions chunked")
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
+        do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("skill-\(UUID())")
+            try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            let md = tmp.appendingPathComponent("selftest-\(UUID()).md"), txt = tmp.appendingPathComponent("x.txt")
+            try? "ZEBRA-RULE".write(to: md, atomically: true, encoding: .utf8)
+            try? "no".write(to: txt, atomically: true, encoding: .utf8)
+            let n = Skills.add([md, txt])
+            check(n == 1 && Skills.prompt(story: false).contains("ZEBRA-RULE"), "skill import")
+            try? FileManager.default.removeItem(at: Skills.folder.appendingPathComponent(md.lastPathComponent))
+            try? FileManager.default.removeItem(at: tmp)
+        }
         let se = Editor()
         var seDoc = Project(); seDoc.aspect = .tall
         se.load(seDoc, url: nil)

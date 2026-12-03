@@ -37,6 +37,25 @@ enum Skills {
         return (story ? "\n\n" + infographic : "") + (mine.isEmpty ? "" : "\n\n# The user's own skills (follow them)\n" + mine)
     }
 
+    /// Copies chosen .md files into the Skills folder (same name replaces the old copy). Returns how many were added.
+    @discardableResult static func add(_ urls: [URL]) -> Int {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return urls.filter { $0.pathExtension.lowercased() == "md" }.filter { u in
+            let dest = folder.appendingPathComponent(u.lastPathComponent)
+            guard u.standardizedFileURL != dest.standardizedFileURL else { return true }
+            try? FileManager.default.removeItem(at: dest)
+            return (try? FileManager.default.copyItem(at: u, to: dest)) != nil
+        }.count
+    }
+
+    @MainActor static func pick() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true
+        p.allowedContentTypes = [.init(filenameExtension: "md")!]
+        p.message = tr("Pilih file skill (.md)")
+        if p.runModal() == .OK { add(p.urls) }
+    }
+
     /// Opens the Skills folder in Finder, creating it with a how-to the first time (a .txt, so it isn't sent to the AI).
     static func reveal() {
         if !FileManager.default.fileExists(atPath: folder.path) {
