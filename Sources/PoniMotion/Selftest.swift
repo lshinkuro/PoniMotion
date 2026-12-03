@@ -26,6 +26,25 @@ import MotionCore
         u.undo()
         check(u.doc.layers.isEmpty && u.selection == nil, "undo add removes layer")
 
+        // layerReorder: drop on a layer takes its place; ⌘] / ⌘[ step; groups stay closed
+        let ro = Editor()
+        ro.add(.rectangle); ro.add(.ellipse); ro.add(.star)
+        let (la, lb, lc) = (ro.doc.layers[0].id, ro.doc.layers[1].id, ro.doc.layers[2].id)
+        ro.reorder(lc, to: la)
+        check(ro.doc.layers.map(\.id) == [lc, la, lb], "drop moves layer to the bottom (\(ro.doc.layers.map(\.name)))")
+        ro.reorder(lc, to: lb)
+        check(ro.doc.layers.map(\.id) == [la, lb, lc], "drop moves layer back to the top")
+        ro.selection = la; ro.moveSelected(by: 1)
+        check(ro.doc.layers.map(\.id) == [lb, la, lc], "move up one step")
+        ro.moveSelected(by: -10_000)
+        check(ro.doc.layers.map(\.id) == [la, lb, lc], "send to back")
+        ro.undo()
+        check(ro.doc.layers.map(\.id) == [lb, la, lc], "reorder undoes in one step")
+        ro.selection = lb; ro.extraSelection = [lc]; ro.groupSelected()
+        let grouped = ro.doc.layers.map(\.id)
+        ro.reorder(lb, to: la) // member of a group onto a top-level layer: ignored
+        check(ro.doc.layers.map(\.id) == grouped, "reorder stays inside a group")
+
         // dirtyTracking: unsaved changes are noticed so New/Open/Quit can ask first
         let dt = Editor()
         check(!dt.isDirty, "fresh editor is clean")

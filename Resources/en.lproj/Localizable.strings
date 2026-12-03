@@ -308,3 +308,9 @@
 "Menyiapkan gambar…" = "Preparing pictures…";
 "Narasi" = "Narration";
 "Angka" = "Counter";
+
+/* Layer order */
+"Naikkan" = "Bring Forward";
+"Turunkan" = "Send Backward";
+"Ke paling depan" = "Bring to Front";
+"Ke paling belakang" = "Send to Back";

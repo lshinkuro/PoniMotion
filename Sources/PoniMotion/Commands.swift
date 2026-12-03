@@ -20,6 +20,11 @@ struct EditorCommands: Commands {
         CommandMenu("Layer") {
             AddLayerButtons(editor: editor)
             Divider()
+            Button("Naikkan") { editor.moveSelected(by: 1) }.keyboardShortcut("]").disabled(editor.selection == nil)
+            Button("Turunkan") { editor.moveSelected(by: -1) }.keyboardShortcut("[").disabled(editor.selection == nil)
+            Button("Ke paling depan") { editor.moveSelected(by: 10_000) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(editor.selection == nil)
+            Button("Ke paling belakang") { editor.moveSelected(by: -10_000) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(editor.selection == nil)
+            Divider()
             Button("Duplikat") { editor.duplicateSelected() }.keyboardShortcut("d").disabled(editor.selection == nil)
             Button("Kelompokkan") { editor.groupSelected() }.keyboardShortcut("g").disabled(editor.selection == nil)
             Button("Pisahkan grup") { editor.ungroupSelected() }.keyboardShortcut("g", modifiers: [.command, .shift])

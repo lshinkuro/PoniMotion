@@ -153,6 +153,29 @@ import MotionCore
         selection = doc.layers.last?.id
     }
 
+    /// Puts layer `id` where `target` is in the stack (same group only; other drops are ignored).
+    func reorder(_ id: UUID, to target: UUID) {
+        guard id != target, let moving = doc.layers.first(where: { $0.id == id }),
+              let t = doc.layers.first(where: { $0.id == target }), t.group == moving.group else { return }
+        var order = doc.layers.filter { $0.group == moving.group }.map(\.id) // bottom first
+        let new = order.firstIndex(of: target)!
+        order.remove(at: order.firstIndex(of: id)!)
+        order.insert(id, at: new)
+        edit { d in // rewrite the siblings' slots in the flat array, keeping other layers where they are
+            let byID = Dictionary(uniqueKeysWithValues: d.layers.map { ($0.id, $0) })
+            let slots = d.layers.indices.filter { order.contains(d.layers[$0].id) }
+            for (slot, id) in zip(slots, order) { d.layers[slot] = byID[id]! }
+        }
+    }
+
+    /// Moves the selected layer up (+) or down (−) among its siblings; a big step goes all the way to the front/back.
+    func moveSelected(by step: Int) {
+        guard let i = selectedIndex else { return }
+        let l = doc.layers[i], order = doc.layers.filter { $0.group == l.group }.map(\.id)
+        let at = order.firstIndex(of: l.id)!, to = min(max(at + step, 0), order.count - 1)
+        if to != at { reorder(l.id, to: order[to]) }
+    }
+
     func addEffect(_ k: EffectKind) {
         guard let i = selectedIndex else { return }
         edit { $0.layers[i].effects.append(Effect.showcase(k)) }

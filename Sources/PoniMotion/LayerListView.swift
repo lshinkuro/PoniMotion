@@ -23,8 +23,15 @@ struct LayerListView: View {
             } else {
                 let rows = editor.doc.displayOrder
                 List(selection: selectionBinding) {
-                    ForEach(rows, id: \.layer.id) { r in row(r.layer, depth: r.depth).tag(r.layer.id) }
-                        .onMove { from, to in move(rows, from: from, to: to) }
+                    ForEach(rows, id: \.layer.id) { r in
+                        row(r.layer, depth: r.depth).tag(r.layer.id)
+                            .draggable(r.layer.id.uuidString) // drop on another layer = take its place in the stack
+                            .dropDestination(for: String.self) { items, _ in
+                                guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+                                editor.reorder(id, to: r.layer.id)
+                                return true
+                            }
+                    }
                 }
                 .listStyle(.sidebar)
             }
@@ -43,23 +50,6 @@ struct LayerListView: View {
         })
     }
 
-    /// Drag-reordering works among siblings (same group); dropping elsewhere does nothing.
-    private func move(_ rows: [(layer: Layer, depth: Int)], from: IndexSet, to: Int) {
-        guard let src = from.first else { return }
-        let moving = rows[src].layer
-        let siblings = rows.filter { $0.layer.group == moving.group && $0.depth == rows[src].depth }.map(\.layer.id) // top first
-        let target = to < rows.count ? rows[to].layer.id : nil
-        guard target == nil || siblings.contains(target!) || to == rows.count else { return }
-        var order = siblings.filter { $0 != moving.id }
-        let at = target.flatMap { order.firstIndex(of: $0) } ?? order.count
-        order.insert(moving.id, at: at)
-        editor.edit { d in // rewrite the siblings' slots in the flat array, bottom first
-            let slots = d.layers.indices.filter { siblings.contains(d.layers[$0].id) }
-            let byID = Dictionary(uniqueKeysWithValues: d.layers.map { ($0.id, $0) })
-            for (slot, id) in zip(slots, order.reversed()) { d.layers[slot] = byID[id]! }
-        }
-    }
-
     private func toggle(_ l: Layer, _ kp: WritableKeyPath<Layer, Bool>) {
         editor.edit { d in if let i = d.layers.firstIndex(where: { $0.id == l.id }) { d.layers[i][keyPath: kp].toggle() } }
     }
@@ -76,7 +66,7 @@ struct LayerListView: View {
                     .onExitCommand { renaming = nil }
             } else {
                 Text(l.name).lineLimit(1).opacity(l.hidden ? 0.4 : 1)
-                    .onTapGesture(count: 2) { draftName = l.name; renaming = l.id }
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { draftName = l.name; renaming = l.id }) // must not block dragging
             }
             Spacer(minLength: 4)
             icon(l.solo ? "s.circle.fill" : "s.circle", on: l.solo, "Solo") { toggle(l, \.solo) }
