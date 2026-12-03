@@ -27,13 +27,10 @@ struct AISpec: Codable {
     static let pictureKinds = ["image", "icon", "map"] // all become image layers
     static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter]
 
-    /// Pictures for image/icon/map layers (their `text` is the photo query, SF Symbol name or place), keyed by layer index.
+    /// Pictures for image/map layers (their `text` is the photo query or place), keyed by layer index.
     /// Layers whose picture fails are left out; `apply` turns them into plain rectangles.
     @MainActor func fetchImages(canvas: CGSize = CGSize(width: 1080, height: 1080)) async -> [Int: Data] {
-        var out: [Int: Data] = [:]
-        for (i, l) in layers.enumerated() where l.kind == "icon" {
-            out[i] = StoryVisuals.icon(l.text, color: AISpec.rgba(l.color) ?? RGBA(1, 1, 1))
-        }
+        var out: [Int: Data] = [:] // icons need nothing fetched: they become vector symbol layers in `apply`
         let dark = AISpec.rgba(background).map { $0.r + $0.g + $0.b < 1.5 } ?? true
         for (i, l) in layers.enumerated() where l.kind == "map" && !l.text.isEmpty {
             let w = l.width.isFinite ? min(max(l.width, 200), 2000) : canvas.width, h = l.height.isFinite ? min(max(l.height, 200), 2000) : canvas.height
@@ -60,7 +57,8 @@ struct AISpec: Codable {
             for (i, s) in layers.enumerated() {
                 let image = images[i].flatMap { d in NSBitmapImageRep(data: d).map { (d, $0) } }
                 var kind = AISpec.pictureKinds.contains(s.kind) ? .image : AISpec.kinds.first { $0.rawValue == s.kind } ?? .rectangle
-                if kind == .image && image == nil { kind = .rectangle } // no photo found: keep the box and its animation
+                let symbol = s.kind == "icon" && NSImage(systemSymbolName: s.text, accessibilityDescription: nil) != nil ? s.text : nil
+                if kind == .image && image == nil && symbol == nil { kind = .rectangle } // no picture: keep the box and its animation
                 var l = Project.newLayer(kind, in: d)
                 func c(_ v: Double, _ r: ClosedRange<Double>, _ def: Double) -> Double { v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : def }
                 l.name = s.name.isEmpty ? l.name : String(s.name.prefix(60))
@@ -69,7 +67,7 @@ struct AISpec: Codable {
                 l.fill = Fill(kind: Fill.Kind(rawValue: s.fill) ?? .solid, color2: AISpec.rgba(s.color2) ?? l.fill.color2, angle: 90)
                 l.width = c(s.width, 1...4000, 300); l.height = c(s.height, 1...4000, 300)
                 l.cornerRadius = c(s.cornerRadius, 0...2000, 0)
-                if kind == .image, let (data, rep) = image {
+                if let symbol { l.symbol = symbol } else if kind == .image, let (data, rep) = image {
                     // a near-full-canvas box is a background: cover it; otherwise fit the photo inside the box
                     let iw = Double(rep.pixelsWide), ih = Double(rep.pixelsHigh)
                     let bg = l.width >= d.width * 0.9 && l.height >= d.height * 0.9

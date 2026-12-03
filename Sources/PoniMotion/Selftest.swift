@@ -702,10 +702,18 @@ import MotionCore
             check(ls[2].kind == .rectangle && ls[2].imageData == nil && ls[2].width == 200, "ai photo missing → rectangle")
         } else { check(false, "ai spec with images decodes") }
 
-        // storyIcons: SF Symbols become coloured pictures; unknown names fail so apply falls back to a shape
-        let wave = StoryVisuals.icon("water.waves", color: RGBA(1, 0, 0)).flatMap(NSBitmapImageRep.init(data:))
-        check((wave?.pixelsWide ?? 0) > 200, "sf symbol icon rendered")
-        check(StoryVisuals.icon("no.such.symbol.xyz", color: RGBA(1, 1, 1)) == nil, "unknown symbol is nil")
+        // icons: every catalogue name exists; AI icons become vector symbol layers, unknown names a rectangle
+        let missing = IconCatalog.sections.flatMap(\.1).filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
+        check(missing.isEmpty, "icon catalogue names exist: \(missing)")
+        if let icons = try? JSONDecoder().decode(AISpec.self, from: Data(##"{"summary":"","duration":3,"background":"#000000","scenes":[],"layers":[{"name":"a","kind":"icon","text":"water.waves","fontSize":0,"x":100,"y":100,"width":200,"height":200,"rotation":0,"scale":1,"opacity":1,"color":"#FF0000","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]},{"name":"b","kind":"icon","text":"no.such.symbol.xyz","fontSize":0,"x":100,"y":100,"width":200,"height":200,"rotation":0,"scale":1,"opacity":1,"color":"#FF0000","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]}]}"##.utf8)) {
+            let e = Editor()
+            icons.apply(to: e, replace: true)
+            check(e.doc.layers.map(\.kind) == [.image, .rectangle] && e.doc.layers[0].symbol == "water.waves", "ai icons are symbol layers")
+            var d = Project(); d.aspect = .square; d.layers = [e.doc.layers[0]]
+            let red = render(d, time: 0)
+            d.layers[0].color = RGBA(0, 0, 1)
+            check(red.flatMap { r in render(d, time: 0).map { differingPixels(r, $0) } } ?? 0 > 500, "icon colour changes")
+        } else { check(false, "icon spec decodes") }
 
         // storyVoice: macOS speech writes a narration clip offline
         let voiceURL = dir.appendingPathComponent("v.caf")
@@ -771,7 +779,7 @@ import MotionCore
         let se = Editor()
         var seDoc = Project(); seDoc.aspect = .tall
         se.load(seDoc, url: nil)
-        rt.apply(to: se, replace: true, images: [0: StoryVisuals.icon("heart.fill", color: RGBA(1, 0, 0))!], story: lines)
+        rt.apply(to: se, replace: true, story: lines)
         let widest = se.doc.layers.filter { $0.kind == .text }.map(\.naturalSize.width).max() ?? 0
         check(widest < se.doc.width * 0.95, "captions fit a tall canvas (\(widest))")
         let kinds = se.doc.layers.map(\.kind)

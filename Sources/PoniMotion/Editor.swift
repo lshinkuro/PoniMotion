@@ -13,6 +13,7 @@ import MotionCore
     var showingHome = true
     var penMode = false { didSet { if !penMode { penPoints = [] } } }
     var showingWebImages = false
+    var showingIcons = false
     var penPoints: [PathPoint] = [] // canvas space, while drawing a path
 
     /// Ends the pen: ≥2 points become a path layer (closed when the last click hit the first point).
@@ -69,6 +70,15 @@ import MotionCore
             l.imageData = imageData
             l.width = Double(rep.pixelsWide) * fit; l.height = Double(rep.pixelsHigh) * fit
         }
+        edit { $0.layers.append(l) }
+        selection = l.id
+    }
+
+    func addIcon(_ name: String) {
+        var l = Project.newLayer(.image, in: doc)
+        l.name = tr("Ikon") + ": " + name
+        l.symbol = name; l.width = 300; l.height = 300
+        l.color = RGBA(0.92, 0.81, 0.58)
         edit { $0.layers.append(l) }
         selection = l.id
     }

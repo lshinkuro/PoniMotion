@@ -369,3 +369,20 @@
 "Mengubah jadi titik-titik seperti cetakan koran atau komik." = "Turns it into dots like newspaper or comic print.";
 "Mewarnai layer dengan gradasi dua warna." = "Colours the layer with a two-colour gradient.";
 "Mencerminkan bagian tengah berulang-ulang seperti kaleidoskop." = "Mirrors the centre over and over like a kaleidoscope.";
+
+/* Icons */
+"Ikon…" = "Icons…";
+"Cari ikon (bahasa Inggris, mis. heart, car, chart)" = "Search icons (e.g. heart, car, chart)";
+"Tidak ketemu. Coba kata lain dalam bahasa Inggris." = "Nothing found. Try another English word.";
+"Hasil" = "Result";
+"Umum" = "General";
+"Orang" = "People";
+"Alam & Cuaca" = "Nature & Weather";
+"Tempat & Bangunan" = "Places & Buildings";
+"Transportasi" = "Transport";
+"Bisnis & Data" = "Business & Data";
+"Komunikasi & Teknologi" = "Communication & Tech";
+"Kesehatan & Bahaya" = "Health & Hazards";
+"Makanan" = "Food";
+"Panah & Bentuk" = "Arrows & Shapes";
+"Hewan" = "Animals";

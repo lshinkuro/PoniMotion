@@ -189,7 +189,7 @@ struct InspectorView: View {
             }
             Card(title: "Style", icon: "paintpalette.fill") {
                 field("Nama") { TextField("", text: layerBinding(l, \.name, "name")) }
-                if ![.image, .group, .video, .audio].contains(l.kind) {
+                if ![.image, .group, .video, .audio].contains(l.kind) || l.symbol != nil {
                     field("Gaya cepat") {
                         Menu(tr("Pilih…")) {
                             ForEach(StylePreset.allCases, id: \.self) { p in
@@ -278,7 +278,7 @@ struct InspectorView: View {
                     Text("Putar 3D X/Y ada di tab Transform.").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
-            if ![.image, .group, .video, .audio].contains(l.kind) {
+            if ![.image, .group, .video, .audio].contains(l.kind) || l.symbol != nil {
                 Card(title: "Isi", icon: "drop.fill") {
                     field("Jenis") {
                         Picker("", selection: layerBinding(l, \.fill.kind, "fillKind")) {
@@ -298,9 +298,11 @@ struct InspectorView: View {
                     }
                     if l.fill.kind == .linear { number("Arah", l, \.fill.angle, -180...180) }
                 }
-                Card(title: "Garis", icon: "square.dashed") {
-                    number("Tebal", l, \.stroke.width, 0...60)
-                    field("Warna") { colorPicker(l.stroke.color, key: "stroke") { c in set(l, \.stroke.color, c) }; Spacer() }
+                if l.symbol == nil {
+                    Card(title: "Garis", icon: "square.dashed") {
+                        number("Tebal", l, \.stroke.width, 0...60)
+                        field("Warna") { colorPicker(l.stroke.color, key: "stroke") { c in set(l, \.stroke.color, c) }; Spacer() }
+                    }
                 }
             }
         }

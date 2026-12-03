@@ -109,6 +109,7 @@ struct EditorView: View {
         .padding(.vertical, 8)
         .sheet(isPresented: $showAI) { AIPanel(editor: editor) }
         .sheet(isPresented: $editor.showingWebImages) { WebImagePicker(editor: editor) }
+        .sheet(isPresented: $editor.showingIcons) { IconPicker(editor: editor) }
     }
 
     /// Advances real time while playing, looping at the end.

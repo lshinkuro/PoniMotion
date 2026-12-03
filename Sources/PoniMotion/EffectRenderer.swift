@@ -61,7 +61,7 @@ import MotionCore
         let kind: LayerKind, color: RGBA, text: String, fontSize: Double, fontName: String?, alignment: TextAlign, tracking: Double
         let cornerRadius: Double, width: Double, height: Double, sides: Int, innerRadius: Double, fill: Fill, stroke: Stroke, image: Data?
         let reveal: Int?
-        var lineSpacing = 0.0, textBox = TextBox()
+        var lineSpacing = 0.0, textBox = TextBox(), symbol: String?
     }
 
     /// A video frame changes every frame, so it is drawn at layer size without caching.
@@ -77,7 +77,7 @@ import MotionCore
         let key = ContentKey(kind: l.kind, color: l.color, text: l.text, fontSize: l.fontSize, fontName: l.fontName, alignment: l.alignment,
                              tracking: l.tracking, cornerRadius: l.cornerRadius, width: l.width, height: l.height, sides: l.sides,
                              innerRadius: l.innerRadius, fill: l.fill, stroke: l.stroke, image: l.imageData, reveal: reveal,
-                             lineSpacing: l.lineSpacing, textBox: l.textBox)
+                             lineSpacing: l.lineSpacing, textBox: l.textBox, symbol: l.symbol)
         if let hit = rasters[key] { return hit }
         let r = ImageRenderer(content: LayerView(layer: l, reveal: reveal).frame(width: s.width, height: s.height))
         r.scale = 1

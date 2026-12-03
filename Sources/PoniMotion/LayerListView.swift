@@ -127,6 +127,7 @@ struct AddLayerButtons: View {
         Button("Pena (path bezier)") { editor.penMode = true }.keyboardShortcut("p", modifiers: [.command, .shift])
         Button("Gambar / Video / Audio…") { pickMedia(into: editor) }.keyboardShortcut("i")
         Button("Gambar dari internet…") { editor.showingWebImages = true }.keyboardShortcut("i", modifiers: [.command, .shift])
+        Button("Ikon…") { editor.showingIcons = true }.keyboardShortcut("k", modifiers: [.command, .shift])
     }
 }
 

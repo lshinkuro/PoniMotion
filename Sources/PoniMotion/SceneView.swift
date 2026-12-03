@@ -174,6 +174,8 @@ struct LayerView: View {
             if let frame { Image(decorative: frame, scale: 1).resizable() }
             else { ZStack { Color.black.opacity(0.6); Image(systemName: "film.slash").font(.system(size: 40)).foregroundStyle(.white.opacity(0.5)) } } // media missing
         case .text: text
+        case .image where layer.symbol != nil:
+            Image(systemName: layer.symbol!).resizable().scaledToFit().foregroundStyle(fill)
         case .image:
             if let d = layer.imageData, let img = NSImage(data: d) { Image(nsImage: img).resizable().scaledToFit() }
         }

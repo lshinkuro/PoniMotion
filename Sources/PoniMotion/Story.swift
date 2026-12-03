@@ -138,24 +138,9 @@ enum Captions {
     }
 }
 
-// MARK: Icons and maps (become image layers)
+// MARK: Maps (become image layers)
 
 enum StoryVisuals {
-    /// An SF Symbol drawn in one colour as PNG, or nil if the name doesn't exist.
-    @MainActor static func icon(_ name: String, color: RGBA, size: CGFloat = 512) -> Data? {
-        let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(srgbRed: color.r, green: color.g, blue: color.b, alpha: color.a)]))
-        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(cfg),
-              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(img.size.width.rounded(.up)), pixelsHigh: Int(img.size.height.rounded(.up)),
-                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        img.draw(in: NSRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
-        NSGraphicsContext.restoreGraphicsState()
-        return rep.representation(using: .png, properties: [:])
-    }
-
     /// Apple Maps snapshot centred on a place, with a pin. Needs internet.
     @MainActor static func map(_ place: String, size: CGSize, dark: Bool) async -> Data? {
         guard let mark = try? await CLGeocoder().geocodeAddressString(place).first, let loc = mark.location else { return nil }
