@@ -661,6 +661,11 @@ struct AIPanel: View {
                 guard !Task.isCancelled else { return }
                 spec.apply(to: editor, replace: replace, editing: editing, images: images, story: lines)
                 busy = false
+                // story mode that ended without a single voice clip would otherwise look like a silent success
+                if story && !editing && !lines.contains(where: { $0.voice != nil }) {
+                    self.error = tr("Video dibuat, tapi tanpa suara narasi: AI tidak menulis naskah adegan atau suara macOS gagal. Coba buat ulang.")
+                    return
+                }
                 dismiss()
             } catch {
                 guard !Task.isCancelled else { return }

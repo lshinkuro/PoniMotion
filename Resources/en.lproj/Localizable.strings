@@ -472,3 +472,5 @@
 "Kode 3D (three.js)" = "3D code (three.js)";
 "Ubah ukuran layer = ukuran gambar 3D. Kode mengembalikan t => { … } yang menggerakkan adegan pada detik t." = "The layer size is the 3D picture size. The code returns t => { … }, which poses the scene at second t.";
 "3D gagal dirender." = "The 3D scene could not be rendered.";
+
+"Video dibuat, tapi tanpa suara narasi: AI tidak menulis naskah adegan atau suara macOS gagal. Coba buat ulang." = "Video created, but without narration: the AI wrote no scene script or macOS speech failed. Try again.";
