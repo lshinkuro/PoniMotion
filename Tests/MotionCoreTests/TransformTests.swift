@@ -38,3 +38,23 @@ final class TextStyleTests: XCTestCase {
         XCTAssertEqual(l.naturalSize.height, s.height + 30, accuracy: 1)
     }
 }
+
+final class WorkAreaTests: XCTestCase {
+    func testTrimmedToWorkArea() {
+        var d = Project(); d.duration = 10
+        var a = Project.newLayer(.rectangle, in: d); a.inPoint = 0; a.outPoint = 10
+        a.tracks[.x] = Track(0); a.tracks[.x]!.keys[4] = Key(value: 100); a.tracks[.x]!.keys[6] = Key(value: 200)
+        var gone = Project.newLayer(.ellipse, in: d); gone.inPoint = 8; gone.outPoint = 9
+        d.layers = [a, gone]; d.markers = [1, 5]
+        XCTAssertEqual(d.playRange, 0...10)
+        d.workArea = 3...7
+        XCTAssertEqual(d.playRange, 3...7)
+        let t = d.trimmedToWorkArea()
+        XCTAssertEqual(t.duration, 4); XCTAssertNil(t.workArea)
+        XCTAssertEqual(t.layers.count, 1)
+        XCTAssertEqual(t.layers[0].inPoint, -3)
+        XCTAssertEqual(Set(t.layers[0].tracks[.x]!.keys.keys), [1, 3])
+        XCTAssertEqual(t.markers, [2])
+        XCTAssertEqual(t.layers[0].v(.x, 2), a.v(.x, 5), accuracy: 1e-9) // same picture at the same moment
+    }
+}

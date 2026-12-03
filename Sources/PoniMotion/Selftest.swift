@@ -763,6 +763,30 @@ import MotionCore
             StylePreset.plain.apply(to: &l)
             check(l.depth == Depth() && l.fill == Fill() && !l.textBox.on, "plain resets")
         }
+        do { // timeline: selected property keys move together, refuse collisions, re-ease, delete; work area loops
+            let e = Editor()
+            var d = Project(); d.duration = 5
+            var l = Project.newLayer(.rectangle, in: d)
+            l.tracks[.x] = Track(0); l.tracks[.x]!.keys[1] = Key(value: 10); l.tracks[.x]!.keys[2] = Key(value: 20)
+            l.tracks[.y] = Track(0); l.tracks[.y]!.keys[1] = Key(value: 5)
+            d.layers = [l]; e.load(d, url: nil)
+            let x1 = Editor.KeyRef(layer: l.id, channel: .prop(.x), time: 1), y1 = Editor.KeyRef(layer: l.id, channel: .prop(.y), time: 1)
+            e.selectedKeys = [x1, y1]
+            check(!e.moveSelectedKeys(by: 1), "keys never land on an unselected key")
+            check(e.moveSelectedKeys(by: 0.5) && e.doc.layers[0].tracks[.x]!.keys[1.5]?.value == 10 && e.doc.layers[0].tracks[.y]!.keys[1.5]?.value == 5
+                  && e.doc.layers[0].tracks[.x]!.keys[2] != nil, "selected keys move together")
+            e.setEasingOfSelectedKeys(.bounce)
+            check(e.doc.layers[0].tracks[.x]!.keys[1.5]?.easing == .bounce && e.doc.layers[0].tracks[.x]!.keys[2]?.easing != .bounce, "easing on selected keys only")
+            e.deleteSelectedKeys()
+            check(e.doc.layers[0].tracks[.x]!.keys.keys.sorted() == [2] && e.doc.layers[0].tracks[.y]!.keys.isEmpty && e.doc.layers[0].v(.y, 0) == 5,
+                  "delete selected keys keeps the value")
+            e.undo(); check(e.doc.layers[0].tracks[.y]!.keys[1.5] != nil, "key delete undoes")
+            e.selectedKeys = [Editor.KeyRef(layer: l.id, channel: .prop(.x), time: 4)] // stale ref
+            check(!e.moveSelectedKeys(by: 0.5), "stale key selection is ignored")
+            e.time = 1; e.setWorkArea(start: true); e.time = 3; e.setWorkArea(start: false)
+            check(e.doc.workArea == 1...3 && e.doc.playRange == 1...3, "work area from playhead")
+            e.toggle(\.solo, layer: l.id); check(e.doc.layers[0].solo, "solo switch")
+        }
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt

@@ -386,3 +386,16 @@
 "Makanan" = "Food";
 "Panah & Bentuk" = "Arrows & Shapes";
 "Hewan" = "Animals";
+
+/* Timeline */
+"Awal area kerja di playhead (I)" = "Work area start at playhead (I)";
+"Akhir area kerja di playhead (O)" = "Work area end at playhead (O)";
+"Hapus area kerja" = "Clear work area";
+"%d keyframe dipilih" = "%d keyframes selected";
+"Hapus keyframe terpilih (⌫)" = "Delete selected keyframes (⌫)";
+"Baris properti" = "Property rows";
+"Tampilkan/sembunyikan" = "Show/hide";
+"Solo" = "Solo";
+"Potong di playhead" = "Split at playhead";
+"Area kerja = klip ini" = "Work area = this clip";
+"Hanya area kerja (%@ – %@)" = "Work area only (%@ – %@)";

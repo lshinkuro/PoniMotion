@@ -5,28 +5,64 @@ import MotionCore
 let labelColors: [Color] = [.clear, Color(hex: 0xF43F5E), Color(hex: 0xF97316), Color(hex: 0xEAB308), Color(hex: 0x22C55E),
                             Color(hex: 0x0EA5E9), Color(hex: 0xA855F7), Color(hex: 0xEC4899)]
 
-/// Ruler with markers, one row per layer (top layer first): clip bars you can drag in time or trim,
-/// keyframes of the selected layer, playhead. Zoom with the slider; everything snaps to the playhead,
-/// markers, other clips' ends and keyframes (⌘ = no snap).
+/// Ruler with markers and work area, one row per layer (top layer first): clip bars you can drag in time or trim,
+/// keyframes of the selected layer, playhead. ▸ opens a layer's property rows, whose keys can be selected
+/// (click, ⇧-click, box), moved together, re-eased or deleted. Zoom with the slider; everything snaps to the
+/// playhead, markers, other clips' ends and keyframes (⌘ = no snap).
 struct TimelineView: View {
     let editor: Editor
     @AppStorage("timeline.zoom") private var zoom = 1.0
     @State private var trimStart: Double?
     @State private var shifted: Double? // seconds already applied during a clip drag
     @State private var keyDrag: (orig: Double, cur: Double)?
+    @State private var expanded: Set<UUID> = []
+    @State private var keysMoved: Double? // seconds already applied while dragging selected property keys
+    @State private var box: CGRect?       // marquee over property rows
+    @State private var boxBase: Set<Editor.KeyRef> = []
 
-    private let labelWidth = 150.0, rowHeight = 30.0, rulerHeight = 26.0
+    private let labelWidth = 200.0, rowHeight = 30.0, rulerHeight = 26.0
+
+    private enum Row: Identifiable {
+        case layer(Layer, depth: Int)
+        case channel(Layer, Channel, String)
+        var id: String {
+            switch self {
+            case .layer(let l, _): l.id.uuidString
+            case .channel(let l, let c, _): "\(l.id)\(c)"
+            }
+        }
+    }
+
+    private var rows: [Row] {
+        editor.doc.displayOrder.flatMap { o -> [Row] in
+            let l = o.layer
+            guard expanded.contains(l.id) else { return [.layer(l, depth: o.depth)] }
+            return [.layer(l, depth: o.depth)] + channels(l).map { .channel(l, $0.0, $0.1) }
+        }
+    }
+
+    /// The usual transform properties (so keys can be added from here) plus every other animated curve.
+    private func channels(_ l: Layer) -> [(Channel, String)] {
+        let basics: [Prop] = l.kind == .audio ? [.volume] : [.x, .y, .scale, .rotation, .opacity] + (l.kind == .text ? [.reveal] : [])
+        var out = basics.map { (Channel.prop($0), tr($0.label)) }
+        for a in l.animatedChannels where !out.contains(where: { $0.0 == a.channel }) { out.append((a.channel, a.name)) }
+        return out
+    }
 
     var body: some View {
-        let order = editor.doc.displayOrder, layers = order.map(\.layer)
-        let depth = Dictionary(uniqueKeysWithValues: order.map { ($0.layer.id, $0.depth) })
+        let rows = rows
         VStack(spacing: 0) {
             header
             ScrollView(.vertical) {
                 HStack(alignment: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(width: labelWidth, height: rulerHeight)
-                        ForEach(layers) { l in label(l).padding(.leading, Double(depth[l.id] ?? 0) * 12) }
+                        ForEach(rows) { r in
+                            switch r {
+                            case .layer(let l, let depth): label(l).padding(.leading, Double(depth) * 12)
+                            case .channel(let l, let c, let name): channelLabel(l, c, name)
+                            }
+                        }
                     }
                     GeometryReader { geo in
                         let w = max(geo.size.width - 12, 100) * zoom
@@ -34,7 +70,18 @@ struct TimelineView: View {
                             ScrollView(.horizontal) {
                                 VStack(spacing: 0) {
                                     ruler(w: w)
-                                    ForEach(layers) { l in row(l, w: w) }
+                                    ForEach(rows) { r in
+                                        switch r {
+                                        case .layer(let l, _): row(l, w: w)
+                                        case .channel(let l, let c, _): channelRow(l, c, w: w)
+                                        }
+                                    }
+                                }
+                                .background { Color.clear.contentShape(Rectangle()).gesture(marquee(rows, w: w)) }
+                                .overlay(alignment: .topLeading) { workShade(w: w, height: rulerHeight + rowHeight * Double(rows.count)) }
+                                .overlay(alignment: .topLeading) {
+                                    if let box { Rectangle().fill(Palette.accent.opacity(0.12)).overlay(Rectangle().strokeBorder(Palette.accent, lineWidth: 1))
+                                        .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false) }
                                 }
                                 .overlay(alignment: .topLeading) { playhead(w: w) }
                                 .frame(width: w, alignment: .leading)
@@ -46,7 +93,7 @@ struct TimelineView: View {
                             }
                         }
                     }
-                    .frame(height: rulerHeight + rowHeight * Double(layers.count) + 14)
+                    .frame(height: rulerHeight + rowHeight * Double(rows.count) + 14)
                 }
             }
         }
@@ -58,6 +105,18 @@ struct TimelineView: View {
             Button { editor.step(frames: -1) } label: { Image(systemName: "backward.frame.fill") }.buttonStyle(.plain).tip("Frame sebelumnya (←)")
             Button { editor.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }.buttonStyle(.plain).tip("Frame berikutnya (→)")
             Button { editor.toggleMarker() } label: { Image(systemName: "bookmark.fill") }.buttonStyle(.plain).tip("Marker (M)")
+            Divider().frame(height: 12)
+            Button { editor.setWorkArea(start: true) } label: { Image(systemName: "chevron.left.to.line") }.buttonStyle(.plain).tip("Awal area kerja di playhead (I)")
+            Button { editor.setWorkArea(start: false) } label: { Image(systemName: "chevron.right.to.line") }.buttonStyle(.plain).tip("Akhir area kerja di playhead (O)")
+            if editor.doc.workArea != nil {
+                Button { editor.clearWorkArea() } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain).tip("Hapus area kerja")
+            }
+            if !editor.selectedKeys.isEmpty {
+                Divider().frame(height: 12)
+                Text(String(format: tr("%d keyframe dipilih"), editor.selectedKeys.count)).foregroundStyle(Palette.ink)
+                Menu(tr("Easing")) { easingButtons() }.menuStyle(.borderlessButton).fixedSize()
+                Button { editor.deleteSelectedKeys() } label: { Image(systemName: "trash") }.buttonStyle(.plain).tip("Hapus keyframe terpilih (⌫)")
+            }
             Spacer()
             Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
             Slider(value: $zoom, in: 1...20).controlSize(.mini).frame(width: 120).tint(Palette.accent)
@@ -69,17 +128,149 @@ struct TimelineView: View {
     }
 
     private func label(_ l: Layer) -> some View {
-        HStack(spacing: 6) {
+        let open = expanded.contains(l.id)
+        return HStack(spacing: 5) {
+            Button { if open { expanded.remove(l.id) } else { expanded.insert(l.id); editor.selection = l.id } } label: {
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+            }
+            .buttonStyle(.plain).tip("Baris properti")
             RoundedRectangle(cornerRadius: 2).fill(l.label > 0 ? labelColors[l.label] : Color.clear).frame(width: 3, height: 16)
             Text(l.name).font(.system(size: 11)).lineLimit(1)
-            if l.locked { Image(systemName: "lock.fill").font(.system(size: 8)) }
-            if l.solo { Image(systemName: "s.circle.fill").font(.system(size: 9)).foregroundStyle(Palette.ink) }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .onTapGesture { editor.selection = l.id }
+            switchButton(l, \.hidden, on: "eye.slash", off: "eye", tip: "Tampilkan/sembunyikan")
+            switchButton(l, \.locked, on: "lock.fill", off: "lock.open", tip: "Kunci")
+            switchButton(l, \.solo, on: "s.circle.fill", off: "s.circle", tip: "Solo")
+            if l.hasAudio || l.kind == .audio { switchButton(l, \.muted, on: "speaker.slash.fill", off: "speaker.wave.2", tip: "Bisukan") }
         }
         .foregroundStyle(editor.selection == l.id ? Palette.ink : .secondary)
-        .frame(width: labelWidth - 12, height: rowHeight, alignment: .leading)
-        .padding(.leading, 12)
-        .contentShape(Rectangle())
-        .onTapGesture { editor.selection = l.id }
+        .frame(width: labelWidth - 8, height: rowHeight, alignment: .leading)
+        .padding(.leading, 4)
+        .padding(.trailing, 4)
+    }
+
+    /// Small per-layer switch: bright when on, faint when off.
+    private func switchButton(_ l: Layer, _ kp: WritableKeyPath<Layer, Bool>, on: String, off: String, tip: String) -> some View {
+        let v = l[keyPath: kp]
+        return Button { editor.toggle(kp, layer: l.id) } label: {
+            Image(systemName: v ? on : off).font(.system(size: 9)).frame(width: 14)
+                .foregroundStyle(v ? AnyShapeStyle(Palette.ink) : AnyShapeStyle(Color.secondary.opacity(0.45)))
+        }
+        .buttonStyle(.plain).tip(tip)
+    }
+
+    /// Property name with ◆: add or remove this property's key at the playhead.
+    private func channelLabel(_ l: Layer, _ c: Channel, _ name: String) -> some View {
+        let t = editor.doc.snap(editor.time), track = l.track(c)
+        let has = track?.keys[t] != nil
+        return HStack(spacing: 6) {
+            Button {
+                editor.edit { d in if let i = d.layers.firstIndex(where: { $0.id == l.id }) { d.layers[i].updateTrack(c) { $0.toggleKey(at: t) } } }
+            } label: {
+                Image(systemName: has ? "diamond.fill" : "diamond").font(.system(size: 9))
+                    .foregroundStyle(has ? Palette.ink : (track?.keys.isEmpty ?? true) ? Color.secondary : Palette.accent.opacity(0.7))
+            }
+            .buttonStyle(.plain).tip(has ? "Hapus keyframe" : "Tambah keyframe")
+            Text(name).font(.system(size: 10)).lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.leading, 30)
+        .frame(width: labelWidth, height: rowHeight, alignment: .leading)
+        .background(Color.primary.opacity(0.025))
+    }
+
+    /// One property's keys; easing shows as a line to the next key (dashed = hold).
+    private func channelRow(_ l: Layer, _ c: Channel, w: Double) -> some View {
+        let keys = (l.track(c)?.keys ?? [:]).sorted { $0.key < $1.key }
+        return ZStack(alignment: .leading) {
+            Rectangle().fill(Color.primary.opacity(0.025)).allowsHitTesting(false)
+            ForEach(Array(zip(keys, keys.dropFirst())), id: \.0.key) { a, b in
+                Path { p in p.move(to: CGPoint(x: x(a.key, w), y: rowHeight / 2)); p.addLine(to: CGPoint(x: x(b.key, w), y: rowHeight / 2)) }
+                    .stroke(Palette.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: a.value.easing == .hold ? [3, 3] : []))
+                    .allowsHitTesting(false)
+            }
+            ForEach(keys, id: \.key) { kt, key in
+                let ref = Editor.KeyRef(layer: l.id, channel: c, time: kt), on = editor.selectedKeys.contains(ref)
+                Image(systemName: "diamond.fill").font(.system(size: on ? 12 : 10))
+                    .foregroundStyle(on ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color.white))
+                    .shadow(color: .black.opacity(0.5), radius: 1)
+                    .frame(width: 14, height: rowHeight)
+                    .contentShape(Rectangle())
+                    .offset(x: x(kt, w) - 7)
+                    .gesture(keysGesture(ref, w: w))
+                    .contextMenu {
+                        Menu(tr("Easing")) { easingButtons(ref) }
+                        Button(tr("Hapus keyframe")) { if !on { editor.selectedKeys = [ref] }; editor.deleteSelectedKeys() }
+                    }
+                    .help(tr(key.easing.label))
+            }
+        }
+        .frame(width: w, height: rowHeight, alignment: .leading)
+    }
+
+    @ViewBuilder private func easingButtons(_ ref: Editor.KeyRef? = nil) -> some View {
+        ForEach(Easing.allCases.filter { $0 != .custom }, id: \.self) { e in
+            Button(tr(e.label)) {
+                if let ref, !editor.selectedKeys.contains(ref) { editor.selectedKeys = [ref] }
+                editor.setEasingOfSelectedKeys(e)
+            }
+        }
+    }
+
+    /// Click selects (⇧ adds), drag moves every selected key together, frame by frame.
+    private func keysGesture(_ ref: Editor.KeyRef, w: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                if keysMoved == nil {
+                    keysMoved = 0
+                    if NSEvent.modifierFlags.contains(.shift) { editor.selectedKeys.insert(ref) }
+                    else if !editor.selectedKeys.contains(ref) { editor.selectedKeys = [ref] }
+                    editor.beginGesture(); editor.playing = false
+                }
+                let fps = editor.doc.fps
+                let want = (g.translation.width / w * editor.doc.duration * fps).rounded() / fps
+                if want != keysMoved!, editor.moveSelectedKeys(by: want - keysMoved!) { keysMoved = want }
+                editor.time = editor.doc.snap(ref.time + keysMoved!)
+            }
+            .onEnded { _ in keysMoved = nil; editor.endGesture() }
+    }
+
+    /// Drag on empty timeline space: select every property key inside the box (⇧ adds). A click clears the selection.
+    private func marquee(_ rows: [Row], w: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                if box == nil { boxBase = NSEvent.modifierFlags.contains(.shift) ? editor.selectedKeys : [] }
+                let r = CGRect(x: min(g.startLocation.x, g.location.x), y: min(g.startLocation.y, g.location.y),
+                               width: abs(g.location.x - g.startLocation.x), height: abs(g.location.y - g.startLocation.y))
+                box = r
+                var hit = boxBase
+                for (i, row) in rows.enumerated() {
+                    guard case .channel(let l, let c, _) = row else { continue }
+                    let y = rulerHeight + (Double(i) + 0.5) * rowHeight
+                    guard r.minY <= y + 6, r.maxY >= y - 6 else { continue }
+                    for kt in (l.track(c)?.keys.keys).map(Array.init) ?? [] where r.minX <= x(kt, w) + 5 && r.maxX >= x(kt, w) - 5 {
+                        hit.insert(Editor.KeyRef(layer: l.id, channel: c, time: kt))
+                    }
+                }
+                editor.selectedKeys = hit
+            }
+            .onEnded { g in
+                if hypot(g.translation.width, g.translation.height) < 3 && boxBase.isEmpty { editor.selectedKeys = [] }
+                box = nil
+            }
+    }
+
+    /// Dims the time outside the work area; a bar under the ruler marks it.
+    private func workShade(w: Double, height: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let a = editor.doc.workArea {
+                Color.black.opacity(0.28).frame(width: max(x(a.lowerBound, w), 0), height: height)
+                Color.black.opacity(0.28).frame(width: max(w - x(a.upperBound, w), 0), height: height).offset(x: x(a.upperBound, w))
+                Capsule().fill(Palette.accentFill).frame(width: max(x(a.upperBound - a.lowerBound, w), 2), height: 4)
+                    .offset(x: x(a.lowerBound, w), y: rulerHeight - 5)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func x(_ t: Double, _ w: Double) -> Double { t / editor.doc.duration * w }
@@ -145,6 +336,16 @@ struct TimelineView: View {
                 .offset(x: x(l.inPoint, w))
                 .opacity(l.hidden ? 0.4 : 1)
                 .gesture(clipDrag(l, w: w))
+                .contextMenu {
+                    Button(tr("Potong di playhead")) { editor.selection = l.id; editor.splitSelected() }
+                    Button(tr("Duplikat")) { editor.selection = l.id; editor.duplicateSelected() }
+                    Divider()
+                    Button(l.hidden ? tr("Tampilkan") : tr("Sembunyikan")) { editor.toggle(\.hidden, layer: l.id) }
+                    Button(l.locked ? tr("Buka kunci") : tr("Kunci")) { editor.toggle(\.locked, layer: l.id) }
+                    Button(tr("Area kerja = klip ini")) { editor.edit { $0.workArea = l.inPoint...l.outPoint } }
+                    Divider()
+                    Button(tr("Hapus"), role: .destructive) { editor.selection = l.id; editor.deleteSelected() }
+                }
             handle(x: x(l.inPoint, w)).gesture(trim(l, w: w) { d, v in
                 d.trimIn(to: min(v, d.outPoint - 1 / fps)) // media clips skip into their footage, like CapCut
             })

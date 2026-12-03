@@ -286,8 +286,23 @@ public struct Project: Codable, Equatable {
     public var background = RGBA(0, 0, 0)
     public var layers: [Layer] = []
     public var markers: [Double] = []
+    public var workArea: ClosedRange<Double>? // playback loops here; export can render only this part
 
     public init() {}
+
+    /// What plays and loops: the work area, or the whole project.
+    public var playRange: ClosedRange<Double> { workArea.map { max($0.lowerBound, 0)...min($0.upperBound, duration) } ?? 0...duration }
+
+    /// The work area as a project of its own (starting at 0), for exporting just that part.
+    public func trimmedToWorkArea() -> Project {
+        guard let w = workArea, w.upperBound > w.lowerBound else { return self }
+        var d = self
+        d.workArea = nil
+        d.duration = w.upperBound - w.lowerBound
+        d.layers = layers.filter { $0.outPoint > w.lowerBound && $0.inPoint < w.upperBound }.map { var l = $0; l.shift(by: -w.lowerBound); return l }
+        d.markers = markers.filter { w.contains($0) }.map { $0 - w.lowerBound }
+        return d
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -295,6 +310,7 @@ public struct Project: Codable, Equatable {
         version = try get(.version, 1); aspect = try get(.aspect, aspect); fps = try get(.fps, fps)
         duration = try get(.duration, duration); background = try get(.background, background); layers = try get(.layers, layers)
         markers = try get(.markers, markers)
+        workArea = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .workArea)
     }
 
     /// Layers that render at t: in range, not hidden, inside a shown group, and (if anything is solo)

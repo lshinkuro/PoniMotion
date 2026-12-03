@@ -112,7 +112,7 @@ struct EditorView: View {
         .sheet(isPresented: $editor.showingIcons) { IconPicker(editor: editor) }
     }
 
-    /// Advances real time while playing, looping at the end.
+    /// Advances real time while playing, looping over the work area (or the whole project).
     private func play() async {
         guard editor.playing else { return }
         var last = Date.now
@@ -121,7 +121,8 @@ struct EditorView: View {
             let now = Date.now
             editor.time += now.timeIntervalSince(last)
             last = now
-            if editor.time >= editor.doc.duration { editor.time = 0; AudioPreview.stop() }
+            let range = editor.doc.playRange
+            if editor.time >= range.upperBound || editor.time < range.lowerBound { editor.time = range.lowerBound; AudioPreview.stop() }
             AudioPreview.tick(editor.doc, time: editor.time, root: editor.mediaRoot)
         }
         AudioPreview.stop()

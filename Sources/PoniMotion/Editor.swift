@@ -454,6 +454,63 @@ import MotionCore
         edit { d in for (c, k) in clip { d.layers[i].updateTrack(c) { $0.keys[t] = k } } }
     }
 
+    // MARK: Work area
+
+    /// Sets the work area's start (or end) at the playhead; the other end stays, or defaults to the project's edge.
+    func setWorkArea(start: Bool) {
+        let t = doc.snap(time), cur = doc.playRange, fps = doc.fps
+        let r = start ? min(t, cur.upperBound - 1 / fps)...cur.upperBound : cur.lowerBound...max(t, cur.lowerBound + 1 / fps)
+        edit { $0.workArea = r }
+    }
+
+    func clearWorkArea() { edit { $0.workArea = nil } }
+
+    // MARK: Keyframe selection (timeline property rows)
+
+    struct KeyRef: Hashable { var layer: UUID; var channel: Channel; var time: Double }
+    var selectedKeys: Set<KeyRef> = []
+
+    func deleteSelectedKeys() {
+        let refs = selectedKeys
+        edit { d in
+            for r in refs { if let i = d.layers.firstIndex(where: { $0.id == r.layer }) { d.layers[i].updateTrack(r.channel) { if $0.keys[r.time] != nil { $0.toggleKey(at: r.time) } } } }
+        }
+        selectedKeys = []
+    }
+
+    /// Moves every selected key by dt; refuses (false) if one would leave the project or land on an unselected key.
+    @discardableResult func moveSelectedKeys(by dt: Double) -> Bool {
+        let refs = selectedKeys.filter { r in doc.layers.first { $0.id == r.layer }?.track(r.channel)?.keys[r.time] != nil } // undo may have removed some
+        guard dt != 0, !refs.isEmpty else { return false }
+        let moved = Dictionary(uniqueKeysWithValues: refs.map { ($0, KeyRef(layer: $0.layer, channel: $0.channel, time: doc.snap($0.time + dt))) })
+        for (r, m) in moved {
+            guard (0...doc.duration).contains(m.time), let l = doc.layers.first(where: { $0.id == r.layer }) else { return false }
+            if l.track(r.channel)?.keys[m.time] != nil && !refs.contains(m) { return false }
+        }
+        edit("movekeys") { d in
+            for i in d.layers.indices {
+                let mine = refs.filter { $0.layer == d.layers[i].id }
+                var taken: [KeyRef: Key] = [:]
+                for r in mine { d.layers[i].updateTrack(r.channel) { taken[r] = $0.keys.removeValue(forKey: r.time) } }
+                for (r, k) in taken { d.layers[i].updateTrack(r.channel) { $0.keys[moved[r]!.time] = k } }
+            }
+        }
+        selectedKeys = Set(moved.values)
+        return true
+    }
+
+    func setEasingOfSelectedKeys(_ e: Easing) {
+        let refs = selectedKeys
+        edit { d in
+            for r in refs { if let i = d.layers.firstIndex(where: { $0.id == r.layer }) { d.layers[i].updateTrack(r.channel) { $0.setEasing(e, at: r.time); $0.keys[r.time]?.bezier = nil } } }
+        }
+    }
+
+    /// Flips a per-layer switch (eye, lock, solo, mute) as one undo step.
+    func toggle(_ kp: WritableKeyPath<Layer, Bool>, layer id: UUID) {
+        edit { d in if let i = d.layers.firstIndex(where: { $0.id == id }) { d.layers[i][keyPath: kp].toggle() } }
+    }
+
     private func selectedIndexOf(_ id: UUID) -> Int? { doc.layers.firstIndex { $0.id == id } }
 
     private func fixSelection() { if selectedIndex == nil { selection = doc.layers.last?.id } }
@@ -484,12 +541,15 @@ import MotionCore
         case 115: e.playing = false; e.time = 0                           // home
         case 119: e.playing = false; e.time = e.doc.duration              // end
         case 51 where e.selectedPoint != nil, 117 where e.selectedPoint != nil: e.deleteSelectedPoint() // ⌫ on a path point
+        case 51 where !e.selectedKeys.isEmpty, 117 where !e.selectedKeys.isEmpty: e.deleteSelectedKeys() // ⌫ on timeline keys
         case 51, 117: e.deleteSelected()                                  // ⌫, ⌦
         case 36 where e.penMode, 76 where e.penMode: e.finishPen()        // return ends the path
         case 53 where e.penMode: e.penMode = false                        // esc cancels
         default:
             switch chars.lowercased() {
             case "m": e.toggleMarker()
+            case "i": e.setWorkArea(start: true)
+            case "o": e.setWorkArea(start: false)
             case "p": e.penMode.toggle()
             default: return false
             }

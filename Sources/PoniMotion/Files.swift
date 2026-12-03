@@ -122,6 +122,7 @@ struct ExportButton: View {
     @AppStorage("export.format") private var format = ExportFormat.mp4.rawValue
     @AppStorage("export.scale") private var scale = 1.0
     @AppStorage("export.transparent") private var transparent = false
+    @State private var onlyWork = true
 
     var body: some View {
         Button { editor.playing = false; choosing = true } label: {
@@ -169,6 +170,10 @@ struct ExportButton: View {
             if fmt.supportsAlpha {
                 Toggle(tr("Latar transparan"), isOn: $transparent).toggleStyle(.switch).tint(Palette.accent)
             }
+            if let w = d.workArea, fmt != .frame {
+                Toggle(String(format: tr("Hanya area kerja (%@ – %@)"), timecode(w.lowerBound, fps: d.fps), timecode(w.upperBound, fps: d.fps)), isOn: $onlyWork)
+                    .toggleStyle(.switch).tint(Palette.accent)
+            }
             Text(fmt == .frame ? String(format: tr("Frame di %@"), timecode(editor.time, fps: d.fps))
                  : String(format: tr("%.1f detik · %d fps"), d.duration, Int(d.fps)))
                 .font(.callout).foregroundStyle(.secondary)
@@ -188,7 +193,7 @@ struct ExportButton: View {
         if let t = fmt.contentType { panel.allowedContentTypes = [t]; panel.nameFieldStringValue = base + "." + fmt.ext }
         else { panel.nameFieldStringValue = base + " frames" } // PNG sequence: a new folder
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let doc = editor.doc, root = editor.mediaRoot
+        let doc = onlyWork && fmt != .frame ? editor.doc.trimmedToWorkArea() : editor.doc, root = editor.mediaRoot
         let opts = ExportOptions(format: fmt, scale: fmt == .m4a ? 1 : scale, transparent: transparent, frameTime: editor.time)
         progress = 0
         job = Task {
