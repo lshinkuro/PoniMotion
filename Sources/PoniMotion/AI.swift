@@ -518,6 +518,7 @@ struct AIPanel: View {
         .padding(22)
         .frame(width: 520)
         .onAppear { skills = Skills.files() } // files may have changed in Finder
+        .onAppear { if !editor.doc.layers.isEmpty { mode = "edit" } } // a project with content is usually there to be edited, not wiped
         .onDisappear { job?.cancel() } // a late reply must never land after the panel is gone
     }
 
