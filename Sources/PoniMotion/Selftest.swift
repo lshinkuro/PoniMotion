@@ -787,6 +787,38 @@ import MotionCore
             check(e.doc.workArea == 1...3 && e.doc.playRange == 1...3, "work area from playhead")
             e.toggle(\.solo, layer: l.id); check(e.doc.layers[0].solo, "solo switch")
         }
+        do { // AI edit mode: cut a middle part out of a video, close the gap, retitle, speed up, re-animate — one undo step
+            let e = Editor()
+            var d = Project(); d.duration = 20
+            var v = Project.newLayer(.video, in: d); v.media = "clip.mov"; v.mediaDuration = 20; v.inPoint = 0; v.outPoint = 20; v.hasAudio = true
+            var t = Project.newLayer(.text, in: d); t.text = "Lama"; t.inPoint = 0; t.outPoint = 20
+            d.layers = [v, t]; e.load(d, url: nil)
+            let vid = AISpec.shortID(v.id), tid = AISpec.shortID(t.id)
+            func ed(_ id: String, _ action: String, at: Double = 0, _ ch: [AISpec.Change] = [], kf: [AISpec.KF] = []) -> AISpec.Edit {
+                AISpec.Edit(layer: id, action: action, at: at, changes: ch, keyframes: kf, effects: [])
+            }
+            let spec = AISpec(summary: "", duration: 17, background: "#000000", layers: [], scenes: [], edits: [
+                ed(vid, "split", at: 5), ed(vid + "b", "split", at: 8), ed(vid + "b", "delete"),
+                ed(vid.lowercased() + "bb", "update", [AISpec.Change(field: "start", number: 5, text: "")]),
+                ed(tid, "update", [AISpec.Change(field: "text", number: 0, text: "Baru"), AISpec.Change(field: "color", number: 0, text: "#FF0000"),
+                                   AISpec.Change(field: "transitionIn", number: 0.4, text: "fade")],
+                   kf: [AISpec.KF(property: "opacity", time: 0, value: 0, easing: "linear"), AISpec.KF(property: "opacity", time: 1, value: 1, easing: "linear")]),
+                ed(vid, "update", [AISpec.Change(field: "speed", number: 2, text: ""), AISpec.Change(field: "bogus", number: 1, text: "")]),
+                ed("ZZZZZZ", "delete"),
+            ])
+            spec.apply(to: e, replace: false, editing: true)
+            let vids = e.doc.layers.filter { $0.kind == .video }.sorted { $0.inPoint < $1.inPoint }
+            check(vids.count == 2 && vids[0].outPoint == 2.5 && vids[0].speed == 2 && vids[1].inPoint == 5 && vids[1].outPoint == 17
+                  && vids[1].sourceIn == 8, "ai edit cuts out 5–8 s and closes the gap (\(vids.map { ($0.inPoint, $0.outPoint, $0.sourceIn) }))")
+            let tx = e.doc.layers.first { $0.kind == .text }
+            check(tx?.text == "Baru" && tx?.color == RGBA(1, 0, 0) && tx?.transitionIn?.kind == .fade && tx?.tracks[.opacity]?.keys.count == 2,
+                  "ai edit updates text, colour, transition, keyframes")
+            check(e.doc.duration == 17 && e.doc.layers.count == 3, "ai edit sets duration, skips unknown ids")
+            e.undo(); check(e.doc.layers.count == 2 && e.doc.layers[1].text == "Lama" && e.doc.duration == 20, "ai edit is one undo step")
+            check(AIClient.userMessage("x", doc: d, replace: false, editing: true).contains("id \(vid)")
+                  && AIClient.system(for: d, editing: true).contains("EDIT MODE") && AIClient.system(for: d).contains("Leave `edits` empty"),
+                  "edit mode prompt lists layer ids")
+        }
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt

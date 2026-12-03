@@ -17,15 +17,25 @@ struct AISpec: Codable {
         var effects: [FX]
     }
     struct Scene: Codable { var narration: String; var duration: Double }
+    /// "Edit this project" mode: a change to a layer that already exists, addressed by its short id.
+    struct Change: Codable { var field: String; var number: Double; var text: String }
+    struct Edit: Codable { var layer: String; var action: String; var at: Double; var changes: [Change]; var keyframes: [KF]; var effects: [FX] }
     var summary: String
     var duration: Double
     var background: String
     var layers: [L]
     var scenes: [Scene]? // story mode: narrated scenes in order (older replies have none)
+    var edits: [Edit]?   // edit mode: changes to existing layers, applied before `layers` are added
 
     static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image]
     static let pictureKinds = ["image", "icon", "map"] // all become image layers
-    static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter]
+    static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter, .volume]
+    static let editActions = ["update", "delete", "split"]
+    static let editFields = ["name", "text", "color", "fontSize", "x", "y", "scale", "rotation", "rotationX", "rotationY", "opacity",
+                             "start", "inPoint", "outPoint", "speed", "volume", "muted", "hidden", "reversed", "transitionIn", "transitionOut",
+                             "filter", "style", "depth", "blurFill"]
+
+    static func shortID(_ id: UUID) -> String { String(id.uuidString.prefix(6)) }
 
     /// Pictures for image/map layers (their `text` is the photo query or place), keyed by layer index.
     /// Layers whose picture fails are left out; `apply` turns them into plain rectangles.
@@ -49,10 +59,11 @@ struct AISpec: Codable {
     }
 
     /// Replaces or extends the project with the spec, as one undo step.
-    @MainActor func apply(to e: Editor, replace: Bool, images: [Int: Data] = [:], story: [StoryLine] = []) {
-        let dur = min(max(duration.isFinite ? duration : 5, 1), story.isEmpty ? 60 : 600)
+    @MainActor func apply(to e: Editor, replace: Bool, editing: Bool = false, images: [Int: Data] = [:], story: [StoryLine] = []) {
+        let dur = min(max(duration.isFinite ? duration : 5, 1), story.isEmpty && !editing ? 60 : editing ? 3600 : 600)
         e.edit { d in
-            if replace { d.layers = []; d.markers = []; d.duration = dur } else { d.duration = max(d.duration, dur) }
+            if editing { applyEdits(to: &d); d.duration = dur } // edit mode may also shorten the project
+            else if replace { d.layers = []; d.markers = []; d.duration = dur } else { d.duration = max(d.duration, dur) }
             if replace { d.background = AISpec.rgba(background) ?? d.background }
             for (i, s) in layers.enumerated() {
                 let image = images[i].flatMap { d in NSBitmapImageRep(data: d).map { (d, $0) } }
@@ -107,6 +118,81 @@ struct AISpec: Codable {
         e.selection = e.doc.layers.last?.id
     }
 
+    /// Changes existing layers. Unknown ids, actions and fields are skipped; every value is clamped.
+    func applyEdits(to d: inout Project) {
+        func c(_ v: Double, _ r: ClosedRange<Double>) -> Double? { v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : nil }
+        var alias = Dictionary(d.layers.map { (AISpec.shortID($0.id), $0.id) }, uniquingKeysWith: { a, _ in a })
+        for ed in edits ?? [] {
+            let key = ed.layer.trimmingCharacters(in: .whitespaces).uppercased() // ids are matched case-insensitively
+            guard let id = alias[key], let i = d.layers.firstIndex(where: { $0.id == id }) else { continue }
+            switch ed.action {
+            case "delete":
+                let gone = Set([id] + d.descendants(of: id).map(\.id))
+                let up = d.layers[i].parent
+                // shortcut: children of a deleted parent jump to its parent without keeping their on-screen place
+                for j in d.layers.indices where d.layers[j].parent.map(gone.contains) == true { d.layers[j].parent = up }
+                d.layers.removeAll { gone.contains($0.id) }
+                continue
+            case "split":
+                guard let t = c(ed.at, 0...d.duration), let (a, b) = d.layers[i].split(at: d.snap(t)) else { continue }
+                d.layers[i] = a; d.layers.insert(b, at: i + 1)
+                alias[key + "B"] = b.id // the second half ("<id>b"), for later edits in the same reply
+                continue
+            default: break
+            }
+            var l = d.layers[i]
+            let fps = d.fps
+            for ch in ed.changes {
+                let n = ch.number, on = n >= 0.5
+                switch ch.field {
+                case "name": if !ch.text.isEmpty { l.name = String(ch.text.prefix(60)) }
+                case "text": if l.kind == .text { l.text = ch.text }
+                case "color": l.color = AISpec.rgba(ch.text) ?? l.color
+                case "fontSize": if let v = c(n, 8...600) { l.fontSize = v }
+                case "x", "y", "scale", "rotation", "rotationX", "rotationY", "opacity", "volume":
+                    let p = Prop(rawValue: ch.field)!
+                    let r: ClosedRange<Double> = switch p { case .x, .y: -4000...6000; case .scale: 0...20; case .opacity, .volume: 0...1; default: -3600...3600 }
+                    if let v = c(n, r) { l.tracks[p] = Track(v) } // a fixed value replaces that property's animation
+                case "start": if let v = c(n, 0...3600) { l.shift(by: d.snap(v) - l.inPoint) }
+                case "inPoint": if let v = c(n, 0...3600) { l.trimIn(to: min(d.snap(v), l.outPoint - 1 / fps)) }
+                case "outPoint":
+                    if let v = c(n, 0...3600) { l.outPoint = max(min(d.snap(v), l.media != nil ? l.maxOutPoint : .infinity), l.inPoint + 1 / fps) }
+                case "speed":
+                    if let v = c(n, 0.1...10), l.media != nil {
+                        let length = (l.outPoint - l.inPoint) * l.speed / v
+                        l.speed = v
+                        l.outPoint = max(min(l.inPoint + length, l.maxOutPoint), l.inPoint + 1 / fps)
+                    }
+                case "muted": l.muted = on
+                case "hidden": l.hidden = on
+                case "reversed": if l.media != nil { l.reversed = on }
+                case "transitionIn", "transitionOut":
+                    let t = TransitionKind(rawValue: ch.text).map { MotionCore.Transition(kind: $0, duration: c(n, 0.1...2) ?? 0.5) }
+                    if ch.field == "transitionIn" { l.transitionIn = t } else { l.transitionOut = t }
+                case "filter": if let f = FilterPreset(rawValue: ch.text) { l.effects += f.effects }
+                case "style": if let p = StylePreset(rawValue: ch.text), ![.image, .video, .audio, .group].contains(l.kind) || l.symbol != nil { p.apply(to: &l) }
+                case "depth": if let v = c(n, 0...200) { l.depth.amount = v }
+                case "blurFill": if l.kind == .video || l.kind == .image { l.blurFill = on }
+                default: break
+                }
+            }
+            // keyframes replace the animation of the properties they name
+            let kfs = ed.keyframes.compactMap { k in AISpec.props.first { $0.rawValue == k.property }.map { (p: $0, k: k) } }
+            for p in Set(kfs.map(\.p)) { l.tracks[p] = Track(l.v(p, l.inPoint)) }
+            for (p, k) in kfs {
+                guard let t = c(k.time, 0...3600), let v = c(k.value, -1e12...1e12) else { continue }
+                l.tracks[p, default: Track(p.fallback)].keys[d.snap(t)] = Key(value: v, easing: Easing(rawValue: k.easing) ?? .easeInOut)
+            }
+            l.effects += ed.effects.compactMap { fx in
+                guard let kind = EffectKind(rawValue: fx.kind) else { return nil }
+                var e = Effect(kind: kind)
+                for p in fx.params { if let spec = kind.params.first(where: { $0.id == p.name }), let v = c(p.value, spec.range) { e.params[spec.id] = Track(v) } }
+                return e
+            }
+            d.layers[i] = l
+        }
+    }
+
     static func rgba(_ hex: String) -> RGBA? {
         let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         guard h.count == 6 || h.count == 8, let v = UInt64(h, radix: 16) else { return nil }
@@ -128,8 +214,12 @@ struct AISpec: Codable {
                                     "fill": ["type": "string", "enum": Fill.Kind.allCases.map(\.rawValue)],
                                     "keyframes": ["type": "array", "items": kf], "effects": ["type": "array", "items": fx]]
         for n in ["width", "height", "cornerRadius", "fontSize", "x", "y", "rotation", "scale", "opacity", "inPoint", "outPoint"] { layer[n] = num }
+        let change = obj(["field": ["type": "string", "enum": editFields], "number": num, "text": str])
+        let edit = obj(["layer": str, "action": ["type": "string", "enum": editActions], "at": num, "changes": ["type": "array", "items": change],
+                        "keyframes": ["type": "array", "items": kf], "effects": ["type": "array", "items": fx]])
         return obj(["summary": str, "duration": num, "background": str, "layers": ["type": "array", "items": obj(layer)],
-                    "scenes": ["type": "array", "items": obj(["narration": str, "duration": num])]])
+                    "scenes": ["type": "array", "items": obj(["narration": str, "duration": num])],
+                    "edits": ["type": "array", "items": edit]])
     }
 }
 
@@ -155,18 +245,65 @@ enum AIError: LocalizedError {
 enum AIClient {
     static let models = [("claude-opus-5-5", "Claude Opus 5.5"), ("claude-sonnet-5-5", "Claude Sonnet 5.5")]
 
-    static func userMessage(_ prompt: String, doc: Project, replace: Bool, story: Bool = false) -> String {
-        (story ? "[Mode cerita/infografis dengan narasi]\n" : "") + userMessage(prompt, doc: doc, replace: replace)
+    static func userMessage(_ prompt: String, doc: Project, replace: Bool, story: Bool = false, editing: Bool = false) -> String {
+        if editing { return prompt + "\n\n" + projectDescription(doc) }
+        return (story ? "[Mode cerita/infografis dengan narasi]\n" : "") + userMessage(prompt, doc: doc, replace: replace)
     }
+
+    /// Everything the model needs to edit the project: each layer's id, timing, media facts and current look.
+    static func projectDescription(_ d: Project) -> String {
+        func f(_ v: Double) -> String { String(format: "%.2f", v) }
+        let lines = d.layers.map { l -> String in
+            var parts = ["id \(AISpec.shortID(l.id))", "\"\(l.name)\"", l.symbol != nil ? "icon" : l.kind.rawValue,
+                         "time \(f(l.inPoint))–\(f(l.outPoint)) s"]
+            if l.kind == .text { parts.append("text \"\(l.text)\" fontSize \(Int(l.fontSize))") }
+            if l.media != nil {
+                parts.append("footage \(f(l.mediaDuration)) s from \(f(l.sourceIn)) s, speed \(f(l.speed))" + (l.hasAudio ? ", has sound" : "")
+                             + (l.muted ? ", muted" : "") + (l.reversed ? ", reversed" : ""))
+            }
+            if l.kind != .audio {
+                parts.append("x \(Int(l.v(.x, l.inPoint))) y \(Int(l.v(.y, l.inPoint))) scale \(f(l.v(.scale, l.inPoint))) opacity \(f(l.v(.opacity, l.inPoint)))")
+                parts.append("size \(Int(l.naturalSize.width))×\(Int(l.naturalSize.height))")
+            }
+            let anim = Prop.allCases.filter { !(l.tracks[$0]?.keys.isEmpty ?? true) }.map(\.rawValue)
+            if !anim.isEmpty { parts.append("animated: " + anim.joined(separator: ",")) }
+            if !l.effects.isEmpty { parts.append("effects: " + l.effects.map(\.kind.rawValue).joined(separator: ",")) }
+            if l.hidden { parts.append("hidden") }
+            if let g = l.group ?? l.parent, let p = d.layers.first(where: { $0.id == g }) { parts.append("inside/attached to \(AISpec.shortID(p.id))") }
+            return "- " + parts.joined(separator: "; ")
+        }
+        return "Project: \(Int(d.width))×\(Int(d.height)), \(Int(d.fps)) fps, duration \(f(d.duration)) s, background \(hex(d.background)).\n"
+            + "Layers, bottom first (later ones draw on top):\n" + (lines.isEmpty ? "(none)" : lines.joined(separator: "\n"))
+    }
+
+    static func hex(_ c: RGBA) -> String { String(format: "#%02X%02X%02X", Int(c.r * 255), Int(c.g * 255), Int(c.b * 255)) }
 
     static func userMessage(_ prompt: String, doc: Project, replace: Bool) -> String {
         prompt + (replace ? "" : "\nLayer yang sudah ada (bawah ke atas): " +
             doc.layers.map { "\($0.name) [\($0.kind.rawValue)] di (\(Int($0.v(.x, 0))), \(Int($0.v(.y, 0))))" }.joined(separator: "; "))
     }
 
-    static func system(for doc: Project, story: Bool = false) -> String {
-        base(for: doc) + (story ? storyRules : "\nLeave `scenes` empty.") + Skills.prompt(story: story)
+    static func system(for doc: Project, story: Bool = false, editing: Bool = false) -> String {
+        base(for: doc) + (story ? storyRules : "\nLeave `scenes` empty.") + (editing ? editRules : "\nLeave `edits` empty.") + Skills.prompt(story: story)
     }
+
+    static let editRules = """
+
+        EDIT MODE: the user wants to change their existing project (often a video edit). The message lists every layer with its id.
+        Put changes to existing layers in `edits`, in order; put only genuinely new layers (titles, captions, stickers, shapes) in `layers`.
+        Each edit: `layer` = the id, `action` = "update" | "delete" | "split" (cut the clip in two at `at` seconds; the second half
+        gets the id + "b", e.g. "A1B2C3b", so later edits can change or delete it). For update, `changes` hold {field, number, text}:
+        name/text/color(text #RRGGBB)/style(text: one of \(StylePreset.allCases.map(\.rawValue).joined(separator: ",")))/
+        filter(text: one of \(FilterPreset.allCases.map(\.rawValue).joined(separator: ",")))/
+        transitionIn, transitionOut (text: one of \(TransitionKind.allCases.map(\.rawValue).joined(separator: ",")) or "none", number = seconds) use `text`;
+        fontSize, x, y, scale, rotation, rotationX, rotationY, opacity, volume (0–1), depth (3D thickness px),
+        start (move the clip so it begins at this second), inPoint / outPoint (trim; a video's inPoint skips into its footage),
+        speed (0.1–10, video/audio), muted / hidden / reversed / blurFill (1 = yes, 0 = no) use `number`. Unused number = 0, unused text = "".
+        `keyframes` replace the whole animation of each property they name (absolute project seconds); `effects` are added to the layer.
+        To remove a middle part of a clip: split at its start and end, delete the middle piece, then move later clips earlier with `start`
+        so no gap remains. Set `duration` to the project's length after your edits (the current one if unchanged).
+        Keep everything the user didn't ask to change. Set `background` to the current background. Fields of `edits` you don't use: [] / 0 / "".
+        """
 
     static let storyRules = """
 
@@ -203,16 +340,16 @@ enum AIClient {
         """
     }
 
-    static func generate(_ prompt: String, doc: Project, replace: Bool, story: Bool = false, webSearch: Bool = false,
+    static func generate(_ prompt: String, doc: Project, replace: Bool, story: Bool = false, editing: Bool = false, webSearch: Bool = false,
                          model: String, key: String) async throws -> AISpec {
-        let system = system(for: doc, story: story)
+        let system = system(for: doc, story: story, editing: editing)
         var body: [String: Any] = [
             "model": model,
             "max_tokens": story ? 32000 : 16000,
             "fallbacks": "default", // on a policy decline the API re-runs the request on its recommended fallback model
             "output_config": ["effort": "medium", "format": ["type": "json_schema", "schema": AISpec.schema]],
             "system": system,
-            "messages": [["role": "user", "content": userMessage(prompt, doc: doc, replace: replace, story: story)]],
+            "messages": [["role": "user", "content": userMessage(prompt, doc: doc, replace: replace, story: story, editing: editing)]],
         ]
         if webSearch { body["tools"] = [["type": "web_search_20260209", "name": "web_search", "max_uses": 5]] } // fact check
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: 600)
@@ -280,7 +417,7 @@ struct AIPanel: View {
     @AppStorage("ai.provider") private var provider = ClaudeCodeAI.binary != nil ? "claudeCode" : "apiKey"
     @State private var job: Task<Void, Never>?
     @State private var prompt = ""
-    @State private var replace = true
+    @State private var mode = "replace" // replace | add | edit
     @AppStorage("ai.story") private var story = false
     @AppStorage("ai.factCheck") private var factCheck = true
     @State private var busy = false
@@ -322,16 +459,23 @@ struct AIPanel: View {
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if prompt.isEmpty {
-                        Text(story ? "mis. kejadian tsunami Aceh 2004, gaya infografis: kronologi, kekuatan gempa, jumlah korban, dan pemulihan"
+                        Text(mode == "edit" ? "mis. potong videonya jadi 15 detik, buang detik 5–8, percepat 2× di awal, tambah judul \"Liburan Bali\" dengan transisi fade, musik pelan 30%"
+                             : story ? "mis. kejadian tsunami Aceh 2004, gaya infografis: kronologi, kekuatan gempa, jumlah korban, dan pemulihan"
                                    : "mis. logo \"Kopi Senja\" muncul dengan pop, partikel bintang emas berputar, teks diketik di bawahnya")
                             .foregroundStyle(.tertiary).padding(13).allowsHitTesting(false)
                     }
                 }
-            Picker("", selection: $replace) {
-                Text("Ganti semua layer").tag(true)
-                Text("Tambahkan ke proyek").tag(false)
+            Picker("", selection: $mode) {
+                Text("Ganti semua").tag("replace")
+                Text("Tambahkan").tag("add")
+                Text("Edit proyek ini").tag("edit")
             }
             .pickerStyle(.segmented).labelsHidden()
+            .disabled(busy)
+            if mode == "edit" {
+                Text("AI membaca semua layer (termasuk video & musik) lalu mengubahnya: potong, percepat, trim, geser, hapus, ganti teks/warna, tambah efek, transisi, judul.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
             if story {
                 Toggle(tr("Cek fakta di web dulu (lebih lama, lebih akurat untuk kejadian nyata)"), isOn: $factCheck).font(.system(size: 12))
             }
@@ -394,15 +538,16 @@ struct AIPanel: View {
         let key = APIKeyStore.read()
         if provider == "apiKey" && key == nil { error = AIError.noKey.localizedDescription; return }
         busy = true; error = nil; status = nil
-        let doc = editor.doc, replace = replace, prompt = prompt, model = model, viaCode = provider == "claudeCode"
+        let doc = editor.doc, replace = mode == "replace", editing = mode == "edit", model = model, viaCode = provider == "claudeCode"
+        let prompt = editing ? prompt + (editor.selection.map { "\n(Layer yang sedang dipilih: id \(AISpec.shortID($0)))" } ?? "") : prompt
         let story = story, web = story && factCheck
         status = story ? tr("Menulis naskah…") : nil
         job = Task {
             do {
                 var spec = viaCode
-                    ? try await ClaudeCodeAI.generate(AIClient.userMessage(prompt, doc: doc, replace: replace, story: story),
-                                                      system: AIClient.system(for: doc, story: story), model: model, webSearch: web)
-                    : try await AIClient.generate(prompt, doc: doc, replace: replace, story: story, webSearch: web, model: model, key: key!)
+                    ? try await ClaudeCodeAI.generate(AIClient.userMessage(prompt, doc: doc, replace: replace, story: story, editing: editing),
+                                                      system: AIClient.system(for: doc, story: story, editing: editing), model: model, webSearch: web)
+                    : try await AIClient.generate(prompt, doc: doc, replace: replace, story: story, editing: editing, webSearch: web, model: model, key: key!)
                 guard !Task.isCancelled else { return }
                 var lines: [StoryLine] = []
                 if story, let scenes = spec.scenes, !scenes.isEmpty {
@@ -414,7 +559,7 @@ struct AIPanel: View {
                 if spec.layers.contains(where: { AISpec.pictureKinds.contains($0.kind) }) { status = tr("Menyiapkan gambar…") }
                 let images = await spec.fetchImages(canvas: CGSize(width: doc.width, height: doc.height))
                 guard !Task.isCancelled else { return }
-                spec.apply(to: editor, replace: replace, images: images, story: lines)
+                spec.apply(to: editor, replace: replace, editing: editing, images: images, story: lines)
                 busy = false
                 dismiss()
             } catch {

@@ -399,3 +399,9 @@
 "Potong di playhead" = "Split at playhead";
 "Area kerja = klip ini" = "Work area = this clip";
 "Hanya area kerja (%@ – %@)" = "Work area only (%@ – %@)";
+
+/* AI edit mode */
+"Ganti semua" = "Replace all";
+"Edit proyek ini" = "Edit this project";
+"AI membaca semua layer (termasuk video & musik) lalu mengubahnya: potong, percepat, trim, geser, hapus, ganti teks/warna, tambah efek, transisi, judul." = "The AI reads every layer (video and music too) and changes them: cut, speed up, trim, move, delete, change text/colour, add effects, transitions, titles.";
+"mis. potong videonya jadi 15 detik, buang detik 5–8, percepat 2× di awal, tambah judul \"Liburan Bali\" dengan transisi fade, musik pelan 30%" = "e.g. cut the video to 15 seconds, remove 5–8 s, speed up the start 2×, add a \"Bali Trip\" title with a fade, music at 30%";
