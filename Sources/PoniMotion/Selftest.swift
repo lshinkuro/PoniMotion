@@ -730,6 +730,8 @@ import MotionCore
         check(rt.layers[0].keyframes.map(\.time) == [3, 7], "story keyframes stretched per scene (\(rt.layers[0].keyframes.map(\.time)))")
         let caps = Captions.chunks(lines[0], maxChars: 30)
         check(caps.map(\.text) == ["satu dua tiga empat lima enam", "tujuh delapan"] && caps.first?.start == 0 && caps.last?.end == 6, "captions chunked")
+        check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
+              !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
         let se = Editor()
         var seDoc = Project(); seDoc.aspect = .tall
         se.load(seDoc, url: nil)

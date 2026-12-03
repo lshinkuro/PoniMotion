@@ -314,3 +314,8 @@
 "Turunkan" = "Send Backward";
 "Ke paling depan" = "Bring to Front";
 "Ke paling belakang" = "Send to Back";
+
+/* AI skills */
+"Skill" = "Skills";
+"Skill infografis sudah aktif. Tambah skill sendiri: taruh file .md di folder ini." = "The infographic skill is on. Add your own: put .md files in this folder.";
+"Tambah skill sendiri: taruh file .md di folder ini." = "Add your own skills: put .md files in this folder.";
