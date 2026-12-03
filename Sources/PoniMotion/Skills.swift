@@ -24,12 +24,41 @@ enum Skills {
         Sources: if the facts come from somewhere, end with a small "Sumber: …" text in the final scene.
         """
 
-    /// The user's own skills, newest last, capped so a huge file can't crowd out the request.
+    static let motion = """
+        # Skill: motion design (animation mode)
+        Concept first: pick one idea and a mood, then a palette of 3–4 colours (one background, one main, one accent, one neutral)
+        and at most two fonts that fit the mood. Never leave the default look: give main text a style, font, depth, outline or gradient.
+        Depth of field: build 3 layers of space — background (gradient, big soft shapes, photo with dark overlay), midground (supporting
+        shapes, icons, lines), foreground (the hero: logo or headline). Background elements move slowly, the hero moves most.
+        Timing: nothing appears all at once. Stagger related elements by 0.08–0.2 s, vary durations (0.3–0.9 s), and give the hero
+        the biggest moment. Use anticipation and overshoot (back / elastic for pops, easyEase for travel), and let things settle.
+        Keep the frame alive: after entrances, add secondary motion — slow drift or rotation of shapes, gentle scale breathing (1 → 1.04),
+        a shine sweep or glow pulse on the hero, wiggle on small accents. No frame should be completely still for more than a second.
+        Composition: use the canvas edges and the rule of thirds; overlap elements; vary sizes strongly (a few big, many small).
+        Repeater and star/polygon shapes make quick patterns and particles; lines and thin rectangles make accents and underlines.
+        Ending: exits are quicker than entrances, or hold a clean final frame with the main message for at least 1 s.
+        """
+
+    /// Built-in skill per mode, and the file name that overrides it when present in the Skills folder.
+    static func builtin(story: Bool) -> (file: String, label: String, text: String) {
+        story ? ("infografis.md", "Infografis", infographic) : ("animasi.md", "Animasi", motion)
+    }
+    static let overrideNames: Set<String> = ["infografis.md", "animasi.md"]
+
+    /// The user's own skills (overrides of the built-ins left out), sorted by name.
     static func files() -> [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension.lowercased() == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .filter { $0.pathExtension.lowercased() == "md" && !overrideNames.contains($0.lastPathComponent.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    /// The user's version of a built-in skill, if they made one.
+    static func override(story: Bool) -> URL? {
+        let u = folder.appendingPathComponent(builtin(story: story).file)
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    /// Capped so a huge file can't crowd out the request.
     static func user() -> String {
         let text = files().compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n\n")
         return String(text.prefix(20_000))
@@ -37,7 +66,17 @@ enum Skills {
 
     static func prompt(story: Bool) -> String {
         let mine = user()
-        return (story ? "\n\n" + infographic : "") + (mine.isEmpty ? "" : "\n\n# The user's own skills (follow them)\n" + mine)
+        let base = override(story: story).flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { String($0.prefix(20_000)) }
+            ?? builtin(story: story).text
+        return "\n\n" + base + (mine.isEmpty ? "" : "\n\n# The user's own skills (follow them)\n" + mine)
+    }
+
+    /// Opens the user's copy of the built-in skill for editing, creating it from the built-in text first.
+    static func editBuiltin(story: Bool) {
+        let b = builtin(story: story), u = folder.appendingPathComponent(b.file)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: u.path) { try? b.text.write(to: u, atomically: true, encoding: .utf8) }
+        NSWorkspace.shared.open(u)
     }
 
     /// Copies chosen .md files into the Skills folder (same name replaces the old copy). Returns how many were added.
@@ -65,6 +104,7 @@ enum Skills {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? """
                 Setiap file .md di folder ini ikut dibaca AI saat membuat animasi (mode Animasi maupun Cerita).
+                Dua nama khusus menggantikan skill bawaan: "infografis.md" (mode Cerita) dan "animasi.md" (mode Animasi).
                 Contoh isi file "gaya-saya.md":
 
                 # Gaya saya

@@ -15,6 +15,10 @@ struct AISpec: Codable {
         var width, height, cornerRadius, fontSize, x, y, rotation, scale, opacity, inPoint, outPoint: Double
         var keyframes: [KF]
         var effects: [FX]
+        // look (optional so older replies and fixtures still decode; the schema requires them)
+        var style, font, strokeColor, depthColor, blend, transitionIn, transitionOut: String?
+        var strokeWidth, depth, gradientAngle, sides, letterSpacing, transitionDuration: Double?
+        var textBox: Bool?
     }
     struct Scene: Codable { var narration: String; var duration: Double }
     /// "Edit this project" mode: a change to a layer that already exists, addressed by its short id.
@@ -34,6 +38,12 @@ struct AISpec: Codable {
     static let editFields = ["name", "text", "color", "fontSize", "x", "y", "scale", "rotation", "rotationX", "rotationY", "opacity",
                              "start", "inPoint", "outPoint", "speed", "volume", "muted", "hidden", "reversed", "transitionIn", "transitionOut",
                              "filter", "style", "depth", "blurFill"]
+
+    /// Fonts the model may pick: a varied, curated set, limited to what this Mac has.
+    static let fonts: [String] = ["Avenir Next", "Futura", "Helvetica Neue", "Didot", "Bodoni 72", "Baskerville", "Georgia", "Optima",
+                                  "Gill Sans", "Rockwell", "Copperplate", "American Typewriter", "Menlo", "Impact", "Marker Felt",
+                                  "Chalkboard SE", "Snell Roundhand", "Bradley Hand", "Phosphate", "Noteworthy"]
+        .filter(NSFontManager.shared.availableFontFamilies.contains)
 
     static func shortID(_ id: UUID) -> String { String(id.uuidString.prefix(6)) }
 
@@ -75,7 +85,8 @@ struct AISpec: Codable {
                 l.name = s.name.isEmpty ? l.name : String(s.name.prefix(60))
                 if kind == .text { l.text = s.text.isEmpty ? "Teks" : s.text; l.fontSize = c(s.fontSize, 8...600, 120) }
                 l.color = AISpec.rgba(s.color) ?? l.color
-                l.fill = Fill(kind: Fill.Kind(rawValue: s.fill) ?? .solid, color2: AISpec.rgba(s.color2) ?? l.fill.color2, angle: 90)
+                l.fill = Fill(kind: Fill.Kind(rawValue: s.fill) ?? .solid, color2: AISpec.rgba(s.color2) ?? l.fill.color2,
+                              angle: c(s.gradientAngle ?? 90, -180...180, 90))
                 l.width = c(s.width, 1...4000, 300); l.height = c(s.height, 1...4000, 300)
                 l.cornerRadius = c(s.cornerRadius, 0...2000, 0)
                 if let symbol { l.symbol = symbol } else if kind == .image, let (data, rep) = image {
@@ -85,10 +96,12 @@ struct AISpec: Codable {
                     let k = bg ? max(l.width / iw, l.height / ih) : min(l.width / iw, l.height / ih)
                     l.imageData = data; l.width = iw * k; l.height = ih * k
                 }
+                styleLayer(&l, s)
                 l.inPoint = d.snap(c(s.inPoint, 0...d.duration, 0))
                 l.outPoint = max(d.snap(c(s.outPoint, 0...d.duration, d.duration)), l.inPoint + 1 / d.fps)
                 let ranges: [Prop: ClosedRange<Double>] = [.x: -4000...6000, .y: -4000...6000, .scale: 0...20, .rotation: -3600...3600,
-                                                           .rotationX: -360...360, .rotationY: -360...360, .opacity: 0...1, .reveal: 0...1, .counter: -1e12...1e12]
+                                                           .rotationX: -360...360, .rotationY: -360...360, .opacity: 0...1, .reveal: 0...1, .counter: -1e12...1e12,
+                                                           .volume: 0...1]
                 let statics: [Prop: Double] = [.x: s.x, .y: s.y, .scale: s.scale, .rotation: s.rotation, .opacity: s.opacity]
                 for (p, v) in statics { l.tracks[p] = Track(c(v, ranges[p]!, p.fallback)) }
                 for k in s.keyframes {
@@ -116,6 +129,29 @@ struct AISpec: Codable {
             d.layers += Captions.layers(story, in: d)
         }
         e.selection = e.doc.layers.last?.id
+    }
+
+    /// The optional look fields of a new layer: preset first, then the specific settings on top of it.
+    private func styleLayer(_ l: inout Layer, _ s: L) {
+        func c(_ v: Double?, _ r: ClosedRange<Double>) -> Double? { v.flatMap { $0.isFinite ? min(max($0, r.lowerBound), r.upperBound) : nil } }
+        let styled = ![.image, .video, .audio, .group].contains(l.kind) || l.symbol != nil
+        if styled, let p = s.style.flatMap(StylePreset.init(rawValue:)), p != .plain {
+            let color = l.color, fill = l.fill
+            p.apply(to: &l)
+            if p == .label || p == .outline || p == .longShadow { l.color = color; l.fill = fill } // these looks keep the model's colours
+        }
+        if let w = c(s.strokeWidth, 0...60), w > 0 { l.stroke = Stroke(color: AISpec.rgba(s.strokeColor ?? "") ?? l.stroke.color, width: w) }
+        if let dp = c(s.depth, 0...200), dp > 0 { l.depth.amount = dp; l.depth.color = AISpec.rgba(s.depthColor ?? "") ?? l.depth.color }
+        if l.kind == .text {
+            if let f = s.font, AISpec.fonts.contains(f) { l.fontName = f }
+            if s.textBox == true { l.textBox.on = true }
+            if let t = c(s.letterSpacing, -20...100) { l.tracking = t }
+        }
+        if let n = c(s.sides, 3...24), l.kind == .star || l.kind == .polygon { l.sides = Int(n) }
+        if let b = s.blend.flatMap(MotionCore.BlendMode.init(rawValue:)) { l.blend = b }
+        let dur = c(s.transitionDuration, 0.1...2) ?? 0.5
+        l.transitionIn = s.transitionIn.flatMap(TransitionKind.init(rawValue:)).map { MotionCore.Transition(kind: $0, duration: dur) }
+        l.transitionOut = s.transitionOut.flatMap(TransitionKind.init(rawValue:)).map { MotionCore.Transition(kind: $0, duration: dur) }
     }
 
     /// Changes existing layers. Unknown ids, actions and fields are skipped; every value is clamped.
@@ -213,7 +249,15 @@ struct AISpec: Codable {
         var layer: [String: Any] = ["name": str, "kind": ["type": "string", "enum": kinds.filter { $0 != .image }.map(\.rawValue) + pictureKinds], "text": str, "color": str, "color2": str,
                                     "fill": ["type": "string", "enum": Fill.Kind.allCases.map(\.rawValue)],
                                     "keyframes": ["type": "array", "items": kf], "effects": ["type": "array", "items": fx]]
-        for n in ["width", "height", "cornerRadius", "fontSize", "x", "y", "rotation", "scale", "opacity", "inPoint", "outPoint"] { layer[n] = num }
+        for n in ["width", "height", "cornerRadius", "fontSize", "x", "y", "rotation", "scale", "opacity", "inPoint", "outPoint",
+                  "strokeWidth", "depth", "gradientAngle", "sides", "letterSpacing", "transitionDuration"] { layer[n] = num }
+        layer["style"] = ["type": "string", "enum": StylePreset.allCases.map(\.rawValue)]
+        layer["font"] = ["type": "string", "enum": ["system"] + fonts]
+        layer["blend"] = ["type": "string", "enum": MotionCore.BlendMode.allCases.map(\.rawValue)]
+        let transitions = ["none"] + TransitionKind.allCases.map(\.rawValue)
+        layer["transitionIn"] = ["type": "string", "enum": transitions]; layer["transitionOut"] = ["type": "string", "enum": transitions]
+        layer["strokeColor"] = str; layer["depthColor"] = str
+        layer["textBox"] = ["type": "boolean"]
         let change = obj(["field": ["type": "string", "enum": editFields], "number": num, "text": str])
         let edit = obj(["layer": str, "action": ["type": "string", "enum": editActions], "at": num, "changes": ["type": "array", "items": change],
                         "keyframes": ["type": "array", "items": kf], "effects": ["type": "array", "items": fx]])
@@ -332,6 +376,12 @@ enum AIClient {
         Counters: a text layer whose `text` contains {n} (whole number) or {n1} (one decimal) shows the `counter` property —
         animate `counter` from 0 to the number, e.g. text "{n} jiwa" with counter keyframes 0 → 230000.
         `fill` linear/radial blends `color` → `color2`. Colours are #RRGGBB. `reveal` (0–1) types text out.
+        Look per layer: `style` is a one-click look (plain = none; gold3D, retro, longShadow, neon, outline, label, gradient, comic) for text,
+        shapes and icons. `depth` (px, 0 = flat) extrudes it in 3D in `depthColor`; `strokeWidth`/`strokeColor` outline it;
+        `font` picks a typeface for text (vary it with the mood: Didot/Bodoni for luxury, Futura/Avenir Next for modern, Marker Felt/Chalkboard SE
+        for playful, Impact for bold, Menlo for tech); `textBox` puts a rounded box behind text; `letterSpacing` in px; `gradientAngle` for linear fills;
+        `sides` for stars/polygons; `blend` for compositing (screen/add for light, multiply for shadows);
+        `transitionIn`/`transitionOut` (+ `transitionDuration` s) are entrance/exit transitions on top of keyframes.
         rotationX / rotationY tilt a layer in 3D with perspective (degrees, e.g. a card flip 0 → 180, or a slight 15–30° tilt for depth).
         Animate with keyframes (a property's keyframes override its static value). Use easing to make motion feel alive:
         back/elastic/bounce for pops, easyEase for smooth moves. Keep important content inside the canvas.
@@ -484,21 +534,26 @@ struct AIPanel: View {
                 Picker("", selection: $model) { ForEach(AIClient.models, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().frame(width: 180)
                 Menu {
                     Section(tr("Skill aktif")) {
-                        if story { Text("Infografis (bawaan)") }
+                        let b = Skills.builtin(story: story), mine = Skills.override(story: story)
+                        Menu(tr(b.label) + " " + (mine != nil ? tr("(versimu)") : tr("(bawaan)"))) {
+                            Button(mine != nil ? tr("Buka") : tr("Ubah (buat salinan)…")) { Skills.editBuiltin(story: story) }
+                            if let mine {
+                                Button(tr("Kembalikan ke bawaan"), role: .destructive) { try? FileManager.default.removeItem(at: mine); skills = Skills.files() }
+                            }
+                        }
                         ForEach(skills, id: \.self) { u in
                             Menu(u.deletingPathExtension().lastPathComponent) {
                                 Button(tr("Buka")) { NSWorkspace.shared.open(u) }
                                 Button(tr("Hapus"), role: .destructive) { try? FileManager.default.removeItem(at: u); skills = Skills.files() }
                             }
                         }
-                        if skills.isEmpty && !story { Text("Belum ada") }
                     }
                     Divider()
                     Button(tr("Impor .md…")) { Skills.pick(); skills = Skills.files() }
                     Button(tr("Buka folder skill")) { Skills.reveal() }
                 } label: { Label(skills.isEmpty ? tr("Skill") : "\(tr("Skill")) (\(skills.count))", systemImage: "graduationcap") }
                     .menuStyle(.borderlessButton).fixedSize().foregroundStyle(.secondary)
-                    .tip(story ? "Skill infografis sudah aktif. Tambah skill sendiri: taruh file .md di folder ini." : "Tambah skill sendiri: taruh file .md di folder ini.")
+                    .tip("Skill bawaan (Infografis / Animasi) selalu aktif dan bisa kamu ubah. Tambah skill sendiri: impor file .md.")
                 Spacer()
                 Button(tr("Batal")) { job?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
                 Button(action: run) {

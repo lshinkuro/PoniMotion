@@ -821,6 +821,29 @@ import MotionCore
         }
         check(AIClient.system(for: Project(), story: true).contains("Skill: infographic") &&
               !AIClient.system(for: Project()).contains("Skill: infographic"), "infographic skill only in story mode")
+        check(AIClient.system(for: Project()).contains("Skill: motion design"), "motion skill in animation mode")
+        if Skills.override(story: true) == nil { // a user's copy of the built-in replaces it (skipped if the user already has one)
+            let u = Skills.folder.appendingPathComponent("infografis.md")
+            try? FileManager.default.createDirectory(at: Skills.folder, withIntermediateDirectories: true)
+            try? "MY-INFOGRAPHIC-RULES".write(to: u, atomically: true, encoding: .utf8)
+            let p = Skills.prompt(story: true)
+            check(p.contains("MY-INFOGRAPHIC-RULES") && !p.contains("Skill: infographic") && !Skills.prompt(story: false).contains("MY-INFOGRAPHIC")
+                  && !Skills.files().contains(u), "infografis.md overrides the built-in skill in story mode only")
+            try? FileManager.default.removeItem(at: u)
+        }
+        do { // new look fields reach the layer; old replies without them still decode
+            let json = ##"{"summary":"","duration":3,"background":"#000000","scenes":[],"edits":[],"layers":[{"name":"t","kind":"text","text":"Halo","fontSize":120,"x":500,"y":500,"width":0,"height":0,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[{"property":"volume","time":0,"value":5,"easing":"linear"}],"effects":[],"style":"gold3D","font":"Futura","strokeColor":"#000000","depthColor":"#FF0000","blend":"screen","transitionIn":"fade","transitionOut":"none","strokeWidth":3,"depth":25,"gradientAngle":0,"sides":5,"letterSpacing":4,"transitionDuration":0.8,"textBox":true}]}"##
+            if let spec = try? JSONDecoder().decode(AISpec.self, from: Data(json.utf8)) {
+                let e = Editor(); spec.apply(to: e, replace: true)
+                let l = e.doc.layers.first
+                check(l?.fill.kind == .linear && l?.depth.amount == 25 && l?.depth.color == RGBA(1, 0, 0) && l?.stroke.width == 3
+                      && l?.fontName == (AISpec.fonts.contains("Futura") ? "Futura" : nil) && l?.textBox.on == true && l?.tracking == 4
+                      && l?.blend == .screen && l?.transitionIn?.duration == 0.8 && l?.transitionOut == nil && l?.v(.volume, 0) == 1,
+                      "ai look fields applied and clamped")
+            } else { check(false, "ai spec with look fields decodes") }
+            let schemaKeys = ((AISpec.schema["properties"] as? [String: Any])?["layers"] as? [String: Any]).flatMap { ($0["items"] as? [String: Any])?["required"] as? [String] } ?? []
+            check(schemaKeys.contains("style") && schemaKeys.contains("depth") && schemaKeys.contains("font"), "schema asks for the look fields")
+        }
         do { // importing a skill copies only .md files into the Skills folder, and it then reaches the prompt
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("skill-\(UUID())")
             try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
