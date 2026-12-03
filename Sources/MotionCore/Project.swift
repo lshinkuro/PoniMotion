@@ -7,7 +7,7 @@ public struct RGBA: Codable, Hashable {
     public init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
 }
 
-public enum LayerKind: String, Codable { case rectangle, ellipse, text, image, star, polygon, triangle, line, group, path, video, audio }
+public enum LayerKind: String, Codable { case rectangle, ellipse, text, image, star, polygon, triangle, line, group, path, video, audio, three }
 
 public enum BlendMode: String, Codable, CaseIterable {
     case normal, multiply, screen, overlay, add, darken, lighten, difference, colorDodge, colorBurn, softLight, hardLight
@@ -107,6 +107,7 @@ public struct Layer: Codable, Identifiable, Equatable {
     public var letterAnim = LetterAnimation() // text: per-letter entrance/exit
     public var symbol: String? // image layer drawn as this SF Symbol (vector icon, takes fill/stroke colours)
     public var textBox = TextBox()
+    public var code: String? // three layers: three.js code, `return t => {…}` animates the scene at layer time t
 
     public func v(_ p: Prop, _ t: Double) -> Double { tracks[p]?.value(at: t) ?? p.fallback }
 
@@ -278,6 +279,7 @@ extension Layer {
         lineSpacing = try get(.lineSpacing, lineSpacing); textBox = try get(.textBox, textBox)
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
         letterAnim = try get(.letterAnim, letterAnim)
+        code = try c.decodeIfPresent(String.self, forKey: .code)
     }
 }
 
@@ -417,7 +419,7 @@ public struct Project: Codable, Equatable {
         let hue = Double(doc.layers.count) * 0.13
         let names: [LayerKind: String] = [.rectangle: "Persegi", .ellipse: "Lingkaran", .text: "Teks", .image: "Gambar",
                                           .star: "Bintang", .polygon: "Poligon", .triangle: "Segitiga", .line: "Garis",
-                                          .group: "Grup", .path: "Path", .video: "Video", .audio: "Audio"]
+                                          .group: "Grup", .path: "Path", .video: "Video", .audio: "Audio", .three: "3D"]
         return Layer(
             name: "\(names[kind]!) \(doc.layers.count + 1)", kind: kind,
             color: kind == .text ? RGBA(1, 1, 1) : RGBA(0.2 + 0.6 * abs(sin(hue)), 0.83, 0.6 + 0.3 * abs(cos(hue))),

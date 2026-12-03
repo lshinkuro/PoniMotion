@@ -466,3 +466,9 @@
 "Izin mikrofon ditolak. Aktifkan di System Settings > Privacy & Security > Microphone." = "Microphone access was denied. Turn it on in System Settings > Privacy & Security > Microphone.";
 "Mikrofon tidak bisa dipakai." = "The microphone can't be used.";
 "Rekaman gagal disimpan." = "The recording couldn't be saved.";
+
+/* three.js layers */
+"Objek 3D (three.js)" = "3D object (three.js)";
+"Kode 3D (three.js)" = "3D code (three.js)";
+"Ubah ukuran layer = ukuran gambar 3D. Kode mengembalikan t => { … } yang menggerakkan adegan pada detik t." = "The layer size is the 3D picture size. The code returns t => { … }, which poses the scene at second t.";
+"3D gagal dirender." = "The 3D scene could not be rendered.";

@@ -44,7 +44,8 @@ struct ExportOptions {
 func exportProject(_ doc: Project, to url: URL, options o: ExportOptions, mediaRoot: URL?, progress: @escaping (Double) -> Void = { _ in }) async throws {
     try? FileManager.default.removeItem(at: url) // the save panel already confirmed overwriting
     let clear = o.transparent && o.format.supportsAlpha
-    func frame(_ t: Double) throws -> CGImage {
+    func frame(_ t: Double) async throws -> CGImage {
+        await ThreeFrames.prepare(doc, at: t)
         let r = ImageRenderer(content: SceneView(doc: doc, time: t, mediaRoot: mediaRoot, exact: true, transparent: clear))
         r.scale = o.scale
         guard let cg = r.cgImage else { throw ExportError.render }
@@ -57,14 +58,14 @@ func exportProject(_ doc: Project, to url: URL, options o: ExportOptions, mediaR
         try await writeAudioOnly(doc, to: url, mediaRoot: mediaRoot)
         progress(1)
     case .frame:
-        try png(frame(doc.snap(o.frameTime))).write(to: url)
+        try await png(frame(doc.snap(o.frameTime))).write(to: url)
         progress(1)
     case .png:
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let n = doc.frameCount
         for i in 0..<n {
             try Task.checkCancellation()
-            try png(frame(Double(i) / doc.fps)).write(to: url.appendingPathComponent(String(format: "frame_%05d.png", i + 1)))
+            try await png(frame(Double(i) / doc.fps)).write(to: url.appendingPathComponent(String(format: "frame_%05d.png", i + 1)))
             progress(Double(i + 1) / Double(n))
             try await Task.sleep(for: .milliseconds(1))
         }
@@ -74,7 +75,7 @@ func exportProject(_ doc: Project, to url: URL, options o: ExportOptions, mediaR
         CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
         for i in 0..<n {
             try Task.checkCancellation()
-            CGImageDestinationAddImage(dest, try frame(Double(i) / gfps),
+            CGImageDestinationAddImage(dest, try await frame(Double(i) / gfps),
                                        [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1 / gfps]] as CFDictionary)
             progress(Double(i + 1) / Double(n))
             try await Task.sleep(for: .milliseconds(1))
@@ -98,7 +99,7 @@ private func png(_ cg: CGImage) throws -> Data {
 
 @MainActor
 private func writeMovie(_ doc: Project, to url: URL, format: ExportFormat, scale: Double, mediaRoot: URL?,
-                        frame: (Double) throws -> CGImage, progress: (Double) -> Void) async throws {
+                        frame: (Double) async throws -> CGImage, progress: (Double) -> Void) async throws {
     let w = Int((doc.width * scale).rounded()) & ~1, h = Int((doc.height * scale).rounded()) & ~1 // codecs want even sizes
     let writer = try AVAssetWriter(outputURL: url, fileType: format == .prores ? .mov : .mp4)
     let codec: AVVideoCodecType = format == .prores ? .proRes4444 : format == .hevc ? .hevc : .h264
@@ -122,7 +123,7 @@ private func writeMovie(_ doc: Project, to url: URL, format: ExportFormat, scale
     do {
         for i in 0..<n {
             try Task.checkCancellation()
-            let cg = try frame(Double(i) / doc.fps)
+            let cg = try await frame(Double(i) / doc.fps)
             var pb: CVPixelBuffer?
             CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, [kCVPixelBufferCGImageCompatibilityKey: true] as CFDictionary, &pb)
             guard let pb else { throw ExportError.render }

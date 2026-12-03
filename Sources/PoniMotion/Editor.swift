@@ -72,6 +72,7 @@ import MotionCore
             l.imageData = imageData
             l.width = Double(rep.pixelsWide) * fit; l.height = Double(rep.pixelsHigh) * fit
         }
+        if kind == .three { l.code = ThreeFrames.sample; l.width = 800; l.height = 800 }
         edit { $0.layers.append(l) }
         selection = l.id
     }

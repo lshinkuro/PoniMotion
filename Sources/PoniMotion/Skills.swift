@@ -19,6 +19,7 @@ enum Skills {
         Places: show a map early, then zoom (scale 1 → 1.3) towards the pin.
         Characters: use stickers for the people, animals, buildings, vehicles and objects of the story, in one sticker style for the whole video;
         give every character idle motion (breathe, sway, hop, float; walk with x keyframes to cross the frame) so no one stands frozen.
+        The narrator or main character can be a \"three\" layer: a real 3D clay figure that waves, nods and walks.
         Pick one visual style (clay, paper cutout, isometric, editorial grain, whiteboard doodle) that fits the topic. Icons for small symbols.
         Motion: every element enters (pop with back easing, slide 60–120 px with easyEase, or reveal for titles),
         stagger related elements by 0.1–0.2 s, and clears before the next scene (fade or slide out in the last 0.3 s).
@@ -38,7 +39,8 @@ enum Skills {
         Keep the frame alive: after entrances, add secondary motion — slow drift or rotation of shapes, gentle scale breathing (1 → 1.04),
         a shine sweep or glow pulse on the hero, wiggle on small accents. No frame should be completely still for more than a second.
         Composition: use the canvas edges and the rule of thirds; overlap elements; vary sizes strongly (a few big, many small).
-        Stickers (people, animals, objects) with idle motion add life and story; one sticker style per video.
+        Stickers (people, animals, objects) with idle motion add life and story; one sticker style per video. For a hero character or object,
+        a \"three\" layer (real 3D, animated joints) looks most alive.
         Repeater and star/polygon shapes make quick patterns and particles; lines and thin rectangles make accents and underlines.
         Ending: exits are quicker than entrances, or hold a clean final frame with the main message for at least 1 s.
         """

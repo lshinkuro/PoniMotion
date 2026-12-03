@@ -31,7 +31,7 @@ struct AISpec: Codable {
     var scenes: [Scene]? // story mode: narrated scenes in order (older replies have none)
     var edits: [Edit]?   // edit mode: changes to existing layers, applied before `layers` are added
 
-    static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image]
+    static let kinds: [LayerKind] = [.rectangle, .ellipse, .star, .polygon, .triangle, .line, .text, .image, .three]
     static let pictureKinds = ["image", "icon", "map", "sticker"] // all become image layers
     static let props: [Prop] = [.x, .y, .scale, .rotation, .rotationX, .rotationY, .opacity, .reveal, .counter, .volume]
     static let editActions = ["update", "delete", "split"]
@@ -87,10 +87,12 @@ struct AISpec: Codable {
                 var kind = AISpec.pictureKinds.contains(s.kind) ? .image : AISpec.kinds.first { $0.rawValue == s.kind } ?? .rectangle
                 let symbol = s.kind == "icon" && NSImage(systemSymbolName: s.text, accessibilityDescription: nil) != nil ? s.text : nil
                 if kind == .image && image == nil && symbol == nil { kind = .rectangle } // no picture: keep the box and its animation
+                if kind == .three && s.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { kind = .rectangle }
                 var l = Project.newLayer(kind, in: d)
                 func c(_ v: Double, _ r: ClosedRange<Double>, _ def: Double) -> Double { v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : def }
                 l.name = s.name.isEmpty ? l.name : String(s.name.prefix(60))
                 if kind == .text { l.text = s.text.isEmpty ? "Teks" : s.text; l.fontSize = c(s.fontSize, 8...600, 120) }
+                if kind == .three { l.code = String(s.text.prefix(40000)) }
                 l.color = AISpec.rgba(s.color) ?? l.color
                 l.fill = Fill(kind: Fill.Kind(rawValue: s.fill) ?? .solid, color2: AISpec.rgba(s.color2) ?? l.fill.color2,
                               angle: c(s.gradientAngle ?? 90, -180...180, 90))
@@ -391,6 +393,16 @@ enum AIClient {
         "Rocket", "Brain", "Hospital", "Cat") and its look in `stickerStyle`: clay (soft 3D clay, default), cartoon, flat, or line
         (black doodle lines, for whiteboard style). Stickers are the characters and props that make an infographic feel alive —
         prefer them over icons for people and objects; keep one stickerStyle per video. Give characters idle motion effects.
+        Kind "three" is a real 3D object or character drawn with three.js (r159), transparent around it: put JavaScript in `text`.
+        The code runs as the body of function(THREE, scene, camera, renderer, mat) and must `return t => { … }`, which poses the
+        scene at t seconds since the layer starts (pure function of t: no clocks, no Math.random inside it, no requestAnimationFrame).
+        Ready: lights with soft shadows, a shadow-catching ground at y = 0, camera at (0, 1.6, 6.2) looking at (0, 1.5, 0), fov 35, so
+        y from -0.4 to 3.4 fits; `mat(color, options)` makes a soft MeshStandardMaterial. Build from primitives (CapsuleGeometry,
+        SphereGeometry, BoxGeometry, CylinderGeometry, TorusGeometry, ConeGeometry, ExtrudeGeometry, LatheGeometry) in a cute clay/toy
+        look; put limbs on THREE.Group pivots at the joint so they rotate naturally. Make it alive: breathing, blinking, head turns,
+        waving, walking cycles, bouncing, spinning products, growing 3D bar charts. No network, no textures from URLs, no imports.
+        The width×height box is the rendered picture (e.g. 800×800); move/scale it like any layer. Use 3D for the hero characters
+        and objects (1–3 per video; each costs render time), stickers for small props.
         For image layers, `cutout` true removes the photo's background (keeps the person or object in front, like a sticker).
         Kind "map" shows an Apple map of a place with a pin at its centre: put the place in `text` (e.g. "Banda Aceh, Indonesia").
         Counters: a text layer whose `text` contains {n} (whole number) or {n1} (one decimal) shows the `counter` property —

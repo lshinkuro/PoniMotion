@@ -989,6 +989,40 @@ import MotionCore
         let lit = pixel(puff, 960 - 260, 540), shade = pixel(puff, 960 + 260, 540)
         check(lit.r > shade.r + 40 && pixel(puff, 960, 540).r > 100, "puffy shades a slope (\(lit.r) vs \(shade.r))")
 
+        // three: the sample character renders through three.js, moves over time, reaches the canvas and exports; bad code reports
+        var stage = Project()
+        var guy = Project.newLayer(.three, in: stage)
+        guy.code = ThreeFrames.sample; guy.width = 800; guy.height = 800
+        stage.layers = [guy]
+        let t0 = Date()
+        await ThreeFrames.prepare(stage, at: 0); await ThreeFrames.prepare(stage, at: 0.5)
+        print("three frame: \(Int(Date().timeIntervalSince(t0) * 500)) ms", ThreeFrames.error(guy.id) ?? "")
+        let cx = Int(stage.width / 2), cy = Int(stage.height / 2)
+        let shirt = pixel(stage, cx, cy), outside = pixel(stage, cx - 390, cy - 390)
+        check(ThreeFrames.error(guy.id) == nil && shirt.b > 150 && shirt.b > shirt.r + 40 && outside == (0, 0, 0), "3D character on the canvas \(shirt) \(outside)")
+        if let a = render(stage, time: 0), let b = render(stage, time: 0.5) { check(differingPixels(a, b) > 500, "3D character moves") }
+        let still = FileManager.default.temporaryDirectory.appendingPathComponent("ponimotion-three-\(UUID()).png")
+        var shot = ExportOptions(); shot.format = .frame; shot.frameTime = 1.3
+        do {
+            try await exportProject(stage, to: still, options: shot, mediaRoot: nil)
+            let cg = NSImage(contentsOf: still)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            var stageAt = stage; stageAt.layers[0].hidden = true
+            check(cg.map { differingPixels($0, render(stageAt, time: 1.3)!) > 5000 } ?? false, "exported frame has the 3D layer")
+        } catch { check(false, "3D frame export: \(error)") }
+        try? FileManager.default.removeItem(at: still)
+        stage.layers[0].code = "return t => { nothing.x = t }"
+        await ThreeFrames.prepare(stage, at: 0)
+        check(ThreeFrames.error(guy.id)?.contains("nothing") == true, "3D code errors are reported")
+        do {
+            let json = ##"{"summary":"","duration":3,"background":"#000000","scenes":[],"edits":[],"layers":[{"name":"b","kind":"three","text":"const m = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), mat(0xff0000)); scene.add(m); return t => { m.rotation.y = t; };","fontSize":0,"x":500,"y":500,"width":600,"height":500,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]},{"name":"e","kind":"three","text":" ","fontSize":0,"x":500,"y":500,"width":600,"height":500,"rotation":0,"scale":1,"opacity":1,"color":"#FFFFFF","fill":"solid","color2":"#000000","cornerRadius":0,"inPoint":0,"outPoint":3,"keyframes":[],"effects":[]}]}"##
+            if let spec = try? JSONDecoder().decode(AISpec.self, from: Data(json.utf8)) {
+                let e = Editor(); spec.apply(to: e, replace: true)
+                let ls = e.doc.layers
+                check(ls.count == 2 && ls[0].kind == .three && ls[0].code?.contains("BoxGeometry") == true && ls[0].width == 600 && ls[1].kind == .rectangle,
+                      "ai 3D layer keeps its code; empty code falls back to a box")
+            } else { check(false, "ai 3D spec decodes") }
+        }
+
         failures.forEach { print("FAIL: \($0)") }
         print(failures.isEmpty ? "selftest ok" : "selftest failed")
         return failures.isEmpty
