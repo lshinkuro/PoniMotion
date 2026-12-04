@@ -63,14 +63,16 @@ struct EditorView: View {
                 Button { FileActions.goHome(editor) } label: { Image(systemName: "house.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).tip("Beranda").keyboardShortcut("h", modifiers: [.command, .shift])
                 Text("PoniMotion").font(.system(size: 15, weight: .semibold, design: .serif)).foregroundStyle(Palette.accentFill)
-                Picker("", selection: Binding(get: { editor.doc.aspect }, set: { a in editor.edit { $0.aspect = a } })) {
-                    ForEach(Aspect.allCases, id: \.self) { Text($0.label).tag($0) }
+                Live { // reading the project here would redraw the whole editor on every edit
+                    Picker("", selection: Binding(get: { editor.doc.aspect }, set: { a in editor.edit { $0.aspect = a } })) {
+                        ForEach(Aspect.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .frame(width: 84).tip("Rasio")
+                    Picker("", selection: Binding(get: { editor.doc.fps }, set: { f in editor.edit { $0.setFPS(f) } })) {
+                        ForEach([24.0, 30, 60], id: \.self) { Text("\(Int($0)) fps").tag($0) }
+                    }
+                    .frame(width: 84).tip("Frame per detik")
                 }
-                .frame(width: 84).tip("Rasio")
-                Picker("", selection: Binding(get: { editor.doc.fps }, set: { f in editor.edit { $0.setFPS(f) } })) {
-                    ForEach([24.0, 30, 60], id: \.self) { Text("\(Int($0)) fps").tag($0) }
-                }
-                .frame(width: 84).tip("Frame per detik")
                 Spacer()
                 Button { pickMedia(into: editor) } label: { Label(tr("Media"), systemImage: "film.stack") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).tip("Tambah video, gambar, atau audio (atau seret file ke sini)")
@@ -100,7 +102,7 @@ struct EditorView: View {
                 }
                 .buttonStyle(.plain).tip(editor.playing ? "Jeda" : "Putar")
                 Button { editor.step(frames: 1) } label: { Image(systemName: "forward.frame.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
-                Text(timecode(editor.time, fps: editor.doc.fps)).font(.system(size: 12, weight: .medium, design: .monospaced))
+                Live { Text(timecode(editor.time, fps: editor.doc.fps)) }.font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(.primary.opacity(0.8)).frame(width: 74)
             }
             .padding(.horizontal, 12).padding(.vertical, 4)

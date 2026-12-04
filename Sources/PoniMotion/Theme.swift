@@ -1,4 +1,5 @@
 import SwiftUI
+import MotionCore
 
 // Poni's shared building blocks (../baterai-safer/Sources/baterai-safer/UI.swift), trimmed to what PoniMotion uses.
 
@@ -157,4 +158,20 @@ struct IconBadge: View {
             .frame(width: size, height: size)
             .background((tint ?? .primary).opacity(tint == nil ? 0.07 : 0.16), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
     }
+}
+
+/// Redraws `content` only when `layer` or `state` changes (a timeline row, not on every edit of another layer).
+/// `content` is built by the parent, so it reads nothing observable itself.
+struct Same<Content: View>: View, Equatable {
+    var layer: Layer? = nil
+    let state: [AnyHashable]
+    let content: Content
+    var body: some View { content }
+    static func == (a: Self, b: Self) -> Bool { a.layer == b.layer && a.state == b.state }
+}
+
+/// Runs `content` in its own body, so what it reads (the playhead time) re-renders only this view.
+struct Live<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }

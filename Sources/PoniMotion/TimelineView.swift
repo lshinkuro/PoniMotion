@@ -59,8 +59,10 @@ struct TimelineView: View {
                         Color.clear.frame(width: labelWidth, height: rulerHeight)
                         ForEach(rows) { r in
                             switch r {
-                            case .layer(let l, let depth): label(l).padding(.leading, Double(depth) * 12)
-                            case .channel(let l, let c, let name): channelLabel(l, c, name)
+                            case .layer(let l, let depth):
+                                Same(layer: l, state: [editor.selection == l.id, expanded.contains(l.id)], content: label(l)).equatable()
+                                    .padding(.leading, Double(depth) * 12)
+                            case .channel(let l, let c, let name): Live { channelLabel(l, c, name) }
                             }
                         }
                     }
@@ -72,7 +74,9 @@ struct TimelineView: View {
                                     ruler(w: w)
                                     ForEach(rows) { r in
                                         switch r {
-                                        case .layer(let l, _): row(l, w: w)
+                                        case .layer(let l, _):
+                                            Same(layer: l, state: [editor.selection == l.id, w, editor.doc.duration, editor.doc.fps, editor.mediaRoot], content: row(l, w: w))
+                                                .equatable()
                                         case .channel(let l, let c, _): channelRow(l, c, w: w)
                                         }
                                     }
@@ -83,13 +87,17 @@ struct TimelineView: View {
                                     if let box { Rectangle().fill(Palette.accent.opacity(0.12)).overlay(Rectangle().strokeBorder(Palette.accent, lineWidth: 1))
                                         .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false) }
                                 }
-                                .overlay(alignment: .topLeading) { playhead(w: w) }
+                                .overlay(alignment: .topLeading) {
+                                    Live { // only this reads the time, so playback and scrubbing don't rebuild every row
+                                        playhead(w: w)
+                                            // follow the playhead while playing: re-centre every half visible window
+                                            .onChange(of: Int(editor.time / max(editor.doc.duration / zoom / 2, 1 / editor.doc.fps))) {
+                                                if editor.playing && zoom > 1 { proxy.scrollTo("playhead", anchor: .center) }
+                                            }
+                                    }
+                                }
                                 .frame(width: w, alignment: .leading)
                                 .padding(.trailing, 12)
-                            }
-                            // follow the playhead while playing: re-centre every half visible window
-                            .onChange(of: Int(editor.time / max(editor.doc.duration / zoom / 2, 1 / editor.doc.fps))) {
-                                if editor.playing && zoom > 1 { proxy.scrollTo("playhead", anchor: .center) }
                             }
                         }
                     }
@@ -454,3 +462,4 @@ struct TimelineView: View {
             .onEnded { _ in keyDrag = nil; editor.endGesture() }
     }
 }
+

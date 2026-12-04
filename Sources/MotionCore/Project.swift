@@ -2,6 +2,9 @@ import Foundation
 import CoreGraphics
 import CoreText
 
+/// Widest line and line height per text + font, for `Layer.naturalSize`.
+private let textMetrics = NSCache<NSString, NSValue>()
+
 public struct RGBA: Codable, Hashable {
     public var r, g, b, a: Double
     public init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
@@ -150,15 +153,22 @@ public struct Layer: Codable, Identifiable, Equatable {
     /// Unscaled size of the content. Text is measured with Core Text (bold system font unless `fontName`).
     public var naturalSize: CGSize {
         guard kind == .text else { return CGSize(width: width, height: height) }
-        let font = fontName.map { CTFontCreateWithName($0 as CFString, fontSize, nil) }
-            ?? CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil)!
         let lines = text.components(separatedBy: "\n")
-        let w = lines.map { line -> Double in
-            let attr = NSAttributedString(string: line.isEmpty ? " " : line,
-                                          attributes: [kCTFontAttributeName as NSAttributedString.Key: font, kCTKernAttributeName as NSAttributedString.Key: tracking])
-            return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attr), nil, nil, nil)
-        }.max() ?? 0
-        let lineHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+        // measuring is slow and runs several times per layer per frame, so it's cached per text + font
+        let key = "\(fontName ?? "")|\(fontSize)|\(tracking)|\(text)" as NSString
+        let measured: CGSize
+        if let hit = textMetrics.object(forKey: key) { measured = hit.sizeValue } else {
+            let font = fontName.map { CTFontCreateWithName($0 as CFString, fontSize, nil) }
+                ?? CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil)!
+            let w = lines.map { line -> Double in
+                let attr = NSAttributedString(string: line.isEmpty ? " " : line,
+                                              attributes: [kCTFontAttributeName as NSAttributedString.Key: font, kCTKernAttributeName as NSAttributedString.Key: tracking])
+                return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attr), nil, nil, nil)
+            }.max() ?? 0
+            measured = CGSize(width: w, height: CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font))
+            textMetrics.setObject(NSValue(size: measured), forKey: key)
+        }
+        let w = measured.width, lineHeight = measured.height
         let pad = textBox.on ? 2 * textBox.padding : 0
         return CGSize(width: ceil(w) + 4 + 2 * stroke.width + pad,
                       height: ceil(lineHeight * Double(lines.count) + lineSpacing * Double(lines.count - 1)) + 2 * stroke.width + pad)

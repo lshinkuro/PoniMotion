@@ -291,11 +291,14 @@ struct InspectorView: View {
                     .labelsHidden()
                 }
                 field("Parent") {
-                    Picker("", selection: Binding(get: { l.parent }, set: { editor.setParent(l.id, to: $0) })) {
-                        Text(tr("Tidak ada")).tag(UUID?.none)
-                        ForEach(editor.parentChoices(for: l.id)) { p in Text(p.name).tag(UUID?.some(p.id)) }
-                    }
-                    .labelsHidden()
+                    let choices = editor.parentChoices(for: l.id)
+                    Same(state: [l.id, l.parent] + choices.flatMap { [$0.id, $0.name] as [AnyHashable] }, content: // a menu of every layer is slow to rebuild on each drag tick
+                        Picker("", selection: Binding(get: { l.parent }, set: { editor.setParent(l.id, to: $0) })) {
+                            Text(tr("Tidak ada")).tag(UUID?.none)
+                            ForEach(choices) { p in Text(p.name).tag(UUID?.some(p.id)) }
+                        }
+                        .labelsHidden()
+                    ).equatable()
                 }
                 Toggle(tr("Klip ke layer di bawahnya"), isOn: layerBinding(l, \.mask, "mask"))
                     .toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
