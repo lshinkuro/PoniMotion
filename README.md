@@ -112,8 +112,8 @@ Layout:
 
 PoniMotion uses [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
 
-- **PATCH** (0.1.0 → 0.1.1): bug fixes and speed-ups only.
-- **MINOR** (0.1.0 → 0.2.0): new features; old projects still open.
+- **PATCH** (0.2.0 → 0.2.1): bug fixes and speed-ups only.
+- **MINOR** (0.2.0 → 0.3.0): new features; old projects still open.
 - **MAJOR** (0.x → 1.0): a breaking change, such as a project format older versions can't read. 1.0 is the first stable release.
 
 The version lives in one place, the [`VERSION`](VERSION) file. `make app` writes it into the app's Info.plist
@@ -126,4 +126,4 @@ disk image name. Builds made directly with `scripts/bundle.sh` without an argume
 2. Add a section for it at the top of `CHANGELOG.md` (Added / Changed / Fixed).
 3. `make check` must pass.
 4. `make dmg` → `.build/PoniMotion-<version>.dmg`.
-5. Commit, then tag: `git tag v<version>` (for example `git tag v0.1.0`).
+5. Commit, then tag: `git tag v<version>` (for example `git tag v0.2.0`).

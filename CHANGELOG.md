@@ -3,9 +3,9 @@
 All notable changes to PoniMotion. Versions follow [semantic versioning](https://semver.org) (see README → Versioning);
 the current version is in [`VERSION`](VERSION).
 
-## [0.1.0] — 2026-12-04
+## [0.2.0] — 2026-12-04
 
-First versioned release. Everything built so far, from the first commit on 2026-12-03.
+Everything built since 0.1.0 (the first build, released on GitHub on 2026-12-03).
 
 ### Added
 - **Editor**: SwiftUI motion graphics editor for macOS with layers, keyframes on every property, easing presets,
@@ -37,3 +37,8 @@ First versioned release. Everything built so far, from the first commit on 2026-
 ### Fixed
 - Music going silent after pause: fragmented (DASH) downloads are remuxed on import; seeking works while playing.
 - Story mode now says so when it ends without narration instead of closing silently.
+
+## [0.1.0] — 2026-12-03
+
+First build: SwiftUI motion graphics editor for macOS with layers, keyframes, a graph editor, effects, groups,
+bezier paths, video/audio, export and AI animation through Claude.
