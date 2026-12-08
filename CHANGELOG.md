@@ -3,6 +3,17 @@
 All notable changes to PoniMotion. Versions follow [semantic versioning](https://semver.org) (see README → Versioning);
 the current version is in [`VERSION`](VERSION).
 
+## [0.3.0] — 2026-12-08
+
+### Added
+- **Gemini narration**: story mode can speak the narration with Gemini TTS (free API key from aistudio.google.com,
+  8 voices, kept in the Keychain). Waits out per-minute quota; if Gemini fails the whole video falls back to the macOS voice.
+- **Cinematic 3D**: the AI can make full-frame three.js worlds with camera moves (dolly, orbit, crane, fly-through)
+  and is told to vary shots so no two scenes in a row look alike.
+
+### Fixed
+- Your own skills were cut at 20,000 characters in total, so later files never reached the AI; the limit is now 60,000.
+
 ## [0.2.0] — 2026-12-04
 
 Everything built since 0.1.0 (the first build, released on GitHub on 2026-12-03).

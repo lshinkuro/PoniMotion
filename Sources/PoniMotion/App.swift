@@ -20,7 +20,7 @@ import MotionCore
                         var spec = try await ClaudeCodeAI.generate(AIClient.userMessage(prompt, doc: e.doc, replace: true, story: story),
                                                                    system: AIClient.system(for: e.doc, story: story), model: "claude-opus-5-5", webSearch: story)
                         var lines: [StoryLine] = []
-                        if story, let scenes = spec.scenes { lines = await Narrator.voiceScenes(scenes, into: e.mediaRoot); spec = spec.retimed(to: lines) }
+                        if story, let scenes = spec.scenes { lines = try await Narrator.voiceScenes(scenes, into: e.mediaRoot); spec = spec.retimed(to: lines) }
                         spec.apply(to: e, replace: true, images: await spec.fetchImages(canvas: CGSize(width: e.doc.width, height: e.doc.height)), story: lines)
                         print("ok: \(e.doc.layers.filter { $0.kind == .image }.count) images, \(spec.summary) — \(e.doc.layers.count) layers, \(e.doc.layers.map { $0.keyTimes.count }.reduce(0, +)) keys")
                         try? save(e.doc, to: URL(fileURLWithPath: "/tmp/ai-smoke.ponimotion"), mediaFrom: e.mediaRoot)

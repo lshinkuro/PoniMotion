@@ -762,6 +762,16 @@ import MotionCore
         }
         check(Narrator.voice(for: "Pada pagi hari gempa besar mengguncang Aceh dan sekitarnya")?.language.hasPrefix("id") == true, "indonesian voice picked")
 
+        // geminiVoice: 429 delay and sample rate parse; raw PCM wrapped as WAV imports with the right length
+        check(GeminiVoice.retryDelay(#"{"details":[{"retryDelay": "41s"}]}"#) == 41 && GeminiVoice.retryDelay("{}") == nil, "gemini retry delay parsed")
+        check(GeminiVoice.rate("audio/L16;codec=pcm;rate=24000") == 24000 && GeminiVoice.rate("audio/L16; rate=16000") == 16000, "gemini sample rate parsed")
+        do {
+            let wavURL = dir.appendingPathComponent("gemini.wav")
+            try GeminiVoice.wav(Data(count: 24000 * 2), rate: 24000).write(to: wavURL) // 1 s of silence
+            let m = try await MediaStore.importMedia(wavURL, into: dir)
+            check(m.hasAudio && abs(m.duration - 1) < 0.05, "gemini wav imports (\(m.duration)s)")
+        } catch { check(false, "gemini wav imports: \(error)") }
+
         // storyTiming: scene times follow the voiced lengths; captions split the narration
         let voiced = MediaInfo(name: "n.caf", isVideo: false, hasAudio: true, duration: 5.4, size: .zero)
         let lines = [StoryLine(text: "satu dua tiga empat lima enam tujuh delapan", start: 0, length: 6, voice: voiced),

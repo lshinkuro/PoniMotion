@@ -21,6 +21,8 @@ enum Skills {
         Characters: use stickers for the people, animals, buildings, vehicles and objects of the story, in one sticker style for the whole video;
         give every character idle motion (breathe, sway, hop, float; walk with x keyframes to cross the frame) so no one stands frozen.
         The narrator or main character can be a \"three\" layer: a real 3D clay figure that waves, nods and walks.
+        Cinematic 3D: open with a full-frame \"three\" world and a camera move (fly over the place, orbit the object, dolly into
+        the scene), and use one again for the story's key moment; between them alternate charts, maps, photos and characters.
         Pick one visual style (clay, paper cutout, isometric, editorial grain, whiteboard doodle) that fits the topic. Icons for small symbols.
         Motion: every element enters (transitionIn \"rise\" or \"pop\", letter animations or reveal for titles),
         stagger related elements by 0.1–0.2 s, and clears before the next scene (fade or slide out in the last 0.3 s).
@@ -41,7 +43,8 @@ enum Skills {
         a shine sweep or glow pulse on the hero, wiggle on small accents. No frame should be completely still for more than a second.
         Composition: use the canvas edges and the rule of thirds; overlap elements; vary sizes strongly (a few big, many small).
         Stickers (people, animals, objects) with idle motion add life and story; one sticker style per video. For a hero character or object,
-        a \"three\" layer (real 3D, animated joints) looks most alive.
+        a \"three\" layer (real 3D, animated joints) looks most alive. For an opening or a hero shot, a full-frame \"three\" world
+        with a moving camera (orbit around the product, dolly through a set, crane up) gives depth that flat layers can't.
         Entrances: transitionIn \"rise\" (short rise with a fast ease-out) for text and cards, \"pop\" (overshoot) for icons and badges;
         avoid slides across the whole canvas except for scene changes. Kinetic typography, title cards, lower thirds and any chart
         are best as \"html\" layers (HTML/CSS keyframes, staggered, cubic-bezier(.16,1,.3,1)).
@@ -71,7 +74,7 @@ enum Skills {
     /// Capped so a huge file can't crowd out the request.
     static func user() -> String {
         let text = files().compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n\n")
-        return String(text.prefix(20_000))
+        return String(text.prefix(60_000))
     }
 
     static func prompt(story: Bool) -> String {

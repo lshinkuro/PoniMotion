@@ -375,6 +375,9 @@ enum AIClient {
         The app speaks the narration and adds captions itself in the bottom 20% of the canvas — keep that area clear, don't add caption layers.
         For real events keep facts, dates and numbers accurate; if unsure, say less rather than invent.
         For tragedies and disasters be respectful: no graphic imagery, focus on facts, impact, help and lessons.
+        Vary the shots so the video never feels monotonous: no two scenes in a row with the same layout. Make 2–3 scenes full-frame
+        3D worlds with a camera move (the opening hook and the key moment at least), and alternate the rest between html charts,
+        maps, photos with slow zoom, and sticker/3D-character scenes. Change the main element's position and size between scenes.
         """
 
     static func base(for doc: Project) -> String {
@@ -403,6 +406,11 @@ enum AIClient {
         waving, walking cycles, bouncing, spinning products, growing 3D bar charts. No network, no textures from URLs, no imports.
         The width×height box is the rendered picture (e.g. 800×800); move/scale it like any layer. Use 3D for the hero characters
         and objects (1–3 per video; each costs render time), stickers for small props.
+        A "three" layer can also be a whole 3D world that fills the frame (width×height = canvas, centred): set scene.background
+        (new THREE.Color) and scene.fog, build the set (terrain or ocean from a displaced PlaneGeometry, city blocks, rooms, floating
+        islands, planets, particles with InstancedMesh) and move the camera inside the returned function for a cinematic shot —
+        dolly-in, slow orbit (position from Math.sin/Math.cos of t), crane up, fly-through, parallax pan — calling camera.lookAt every frame.
+        Shadows cover ±8 units around the origin, so keep the action there. Put titles, numbers and stickers on layers above it.
         Kind "html" is a motion-graphics block written in HTML + CSS, like HyperFrames: put the markup in `text` (a <style> block,
         elements, optionally a <script>). It renders transparent at exactly width×height px (e.g. 1000×700), placed and keyframed like
         any layer. Animate with CSS @keyframes and animation-delay (staggered: calc(.3s + var(--i) * .12s)); the timeline seeks every
@@ -492,26 +500,29 @@ enum AIClient {
 // MARK: Keychain
 
 enum APIKeyStore {
-    private static let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                              kSecAttrService as String: "io.github.lshinkuro.PoniMotion",
-                                              kSecAttrAccount as String: "anthropic-api-key"]
+    static let gemini = "gemini-api-key" // narration voice (Gemini TTS)
 
-    static func read() -> String? {
-        var q = base
+    private static func base(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.lshinkuro.PoniMotion",
+         kSecAttrAccount as String: account]
+    }
+
+    static func read(_ account: String = "anthropic-api-key") -> String? {
+        var q = base(account)
         q[kSecReturnData as String] = true
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
 
-    static func save(_ key: String) {
-        SecItemDelete(base as CFDictionary)
-        var q = base
+    static func save(_ key: String, _ account: String = "anthropic-api-key") {
+        SecItemDelete(base(account) as CFDictionary)
+        var q = base(account)
         q[kSecValueData as String] = Data(key.utf8)
         SecItemAdd(q as CFDictionary, nil)
     }
 
-    static func delete() { SecItemDelete(base as CFDictionary) }
+    static func delete(_ account: String = "anthropic-api-key") { SecItemDelete(base(account) as CFDictionary) }
 }
 
 // MARK: Panel
@@ -533,6 +544,9 @@ struct AIPanel: View {
     @State private var hasKey = APIKeyStore.read() != nil
     @State private var showKey = false
     @State private var skills = Skills.files()
+    @AppStorage("ai.voice") private var voice = "macos" // "macos" or a Gemini voice name
+    @State private var geminiDraft = ""
+    @State private var hasGemini = APIKeyStore.read(APIKeyStore.gemini) != nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -583,6 +597,14 @@ struct AIPanel: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if story {
+                HStack {
+                    Text("Suara narasi").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Picker("", selection: $voice) {
+                        Text("macOS (offline)").tag("macos")
+                        ForEach(GeminiVoice.voices, id: \.0) { Text("Gemini · \($0.0) (\(tr($0.1)))").tag($0.0) }
+                    }.labelsHidden().fixedSize()
+                }
+                if voice != "macos" && !hasGemini { geminiCard }
                 Toggle(tr("Cek fakta di web dulu (lebih lama, lebih akurat untuk kejadian nyata)"), isOn: $factCheck).font(.system(size: 12))
             }
             if let error { Text(error).font(.callout).foregroundStyle(Color(hex: 0xF43F5E)) }
@@ -646,6 +668,20 @@ struct AIPanel: View {
         }
     }
 
+    private var geminiCard: some View {
+        Card(title: "Kunci API Gemini (gratis)", icon: "waveform") {
+            Text("Buat gratis di aistudio.google.com → Get API key. Disimpan di Keychain Mac ini. Kalau kuota habis, narasi memakai suara macOS.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack {
+                SecureField("AIza…", text: $geminiDraft).textFieldStyle(.roundedBorder)
+                Button(tr("Simpan")) {
+                    APIKeyStore.save(geminiDraft.trimmingCharacters(in: .whitespacesAndNewlines), APIKeyStore.gemini); geminiDraft = ""; hasGemini = true
+                }
+                .disabled(geminiDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
     private func run() {
         let key = APIKeyStore.read()
         if provider == "apiKey" && key == nil { error = AIError.noKey.localizedDescription; return }
@@ -653,6 +689,7 @@ struct AIPanel: View {
         let doc = editor.doc, replace = mode == "replace", editing = mode == "edit", model = model, viaCode = provider == "claudeCode"
         let prompt = editing ? prompt + (editor.selection.map { "\n(Layer yang sedang dipilih: id \(AISpec.shortID($0)))" } ?? "") : prompt
         let story = story, web = story && factCheck
+        let gemini = voice == "macos" ? nil : APIKeyStore.read(APIKeyStore.gemini).map { (key: $0, voice: voice) }
         status = story ? tr("Menulis naskah…") : nil
         job = Task {
             do {
@@ -662,9 +699,17 @@ struct AIPanel: View {
                     : try await AIClient.generate(prompt, doc: doc, replace: replace, story: story, editing: editing, webSearch: web, model: model, key: key!)
                 guard !Task.isCancelled else { return }
                 var lines: [StoryLine] = []
+                var voiceNote: String?
                 if story, let scenes = spec.scenes, !scenes.isEmpty {
                     status = tr("Membuat suara narasi…")
-                    lines = await Narrator.voiceScenes(scenes, into: editor.mediaRoot)
+                    do {
+                        lines = try await Narrator.voiceScenes(scenes, into: editor.mediaRoot, gemini: gemini) { status = $0 }
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        voiceNote = tr("Video dibuat dengan suara macOS karena suara Gemini gagal:") + " " + error.localizedDescription
+                        status = tr("Membuat suara narasi…")
+                        lines = (try? await Narrator.voiceScenes(scenes, into: editor.mediaRoot)) ?? []
+                    }
                     spec = spec.retimed(to: lines)
                 }
                 guard !Task.isCancelled else { return }
@@ -678,6 +723,7 @@ struct AIPanel: View {
                     self.error = tr("Video dibuat, tapi tanpa suara narasi: AI tidak menulis naskah adegan atau suara macOS gagal. Coba buat ulang.")
                     return
                 }
+                if let voiceNote { self.error = voiceNote; return }
                 dismiss()
             } catch {
                 guard !Task.isCancelled else { return }

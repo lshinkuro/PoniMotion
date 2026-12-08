@@ -50,16 +50,24 @@ enum Narrator {
     }
 
     /// Voices every scene and lays them end to end. A scene lasts its speech plus a short pause, or its estimate if speech failed.
-    @MainActor static func voiceScenes(_ scenes: [AISpec.Scene], into root: URL) async -> [StoryLine] {
+    /// With `gemini` (key, voice) every scene is spoken by Gemini TTS; any Gemini failure throws so the caller can fall back
+    /// to macOS for the whole video rather than mixing two voices.
+    @MainActor static func voiceScenes(_ scenes: [AISpec.Scene], into root: URL, gemini: (key: String, voice: String)? = nil,
+                                       status: @escaping (String) -> Void = { _ in }) async throws -> [StoryLine] {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("ponimotion-voice-\(UUID())")
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         var lines: [StoryLine] = [], t = 0.0
         for (i, s) in scenes.enumerated() {
-            let url = tmp.appendingPathComponent("narasi-\(i + 1).caf")
             var info: MediaInfo?
-            if !s.narration.isEmpty, (try? await speak(s.narration, to: url)) != nil {
-                info = try? await MediaStore.importMedia(url, into: root)
+            if !s.narration.isEmpty, let gemini {
+                status(tr("Membuat suara narasi…") + " \(i + 1)/\(scenes.count)")
+                let url = tmp.appendingPathComponent("narasi-\(i + 1).wav")
+                try await GeminiVoice.speak(s.narration, voice: gemini.voice, key: gemini.key, status: status).write(to: url)
+                info = try await MediaStore.importMedia(url, into: root)
+            } else if !s.narration.isEmpty {
+                let url = tmp.appendingPathComponent("narasi-\(i + 1).caf")
+                if (try? await speak(s.narration, to: url)) != nil { info = try? await MediaStore.importMedia(url, into: root) }
             }
             let est = s.duration.isFinite ? min(max(s.duration, 1), 60) : 4
             let length = info.map { max($0.duration + 0.6, 1.5) } ?? est
@@ -67,6 +75,70 @@ enum Narrator {
             t += length
         }
         return lines
+    }
+}
+
+// MARK: Voice-over (Gemini TTS, free tier with an API key from aistudio.google.com)
+
+enum GeminiVoice {
+    static let model = "gemini-3.8-flash-tts"
+    /// A few of Gemini's prebuilt voices that suit narration (name, how it sounds).
+    static let voices = [("Charon", "Informatif"), ("Kore", "Tegas"), ("Aoede", "Ringan"), ("Puck", "Ceria"),
+                         ("Fenrir", "Bersemangat"), ("Leda", "Muda"), ("Orus", "Mantap"), ("Sulafat", "Hangat")]
+
+    /// Speaks `text` and returns a WAV file. Waits out per-minute quota (429 with a retry delay) a few times;
+    /// anything else, including a spent daily quota, throws.
+    static func speak(_ text: String, voice: String, key: String, status: (String) -> Void = { _ in }) async throws -> Data {
+        var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        req.timeoutInterval = 120
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "contents": [["parts": [["text": "Bacakan dengan gaya narator dokumenter yang hangat, jelas, dan tidak terburu-buru:\n" + text]]]],
+            "generationConfig": ["responseModalities": ["AUDIO"],
+                                 "speechConfig": ["voiceConfig": ["prebuiltVoiceConfig": ["voiceName": voice]]]],
+        ])
+        for attempt in 0..<4 {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let body = String(data: data, encoding: .utf8) ?? ""
+            if code == 429, attempt < 3, let wait = retryDelay(body), wait <= 90 {
+                status(tr("Menunggu kuota Gemini…") + " \(Int(wait)) s")
+                try await Task.sleep(for: .seconds(wait + 1))
+                continue
+            }
+            guard code == 200 else {
+                if code == 400 || code == 401 || code == 403 { throw AIError.http(code, tr("Kunci API Gemini ditolak atau model tidak tersedia.")) }
+                throw code == 429 ? AIError.http(429, tr("Kuota gratis Gemini habis untuk hari ini.")) : AIError.http(code, String(body.prefix(300)))
+            }
+            let part = ((((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["candidates"] as? [[String: Any]])?.first?["content"]
+                        as? [String: Any])?["parts"] as? [[String: Any]]
+            guard let inline = part?.first?["inlineData"] as? [String: Any], let b64 = inline["data"] as? String,
+                  let pcm = Data(base64Encoded: b64), !pcm.isEmpty else { throw AIError.badReply }
+            return wav(pcm, rate: rate(inline["mimeType"] as? String ?? ""))
+        }
+        throw AIError.rateLimited
+    }
+
+    /// Seconds from a 429 body's `"retryDelay": "41s"`.
+    static func retryDelay(_ body: String) -> Double? {
+        guard let r = body.range(of: #""retryDelay"\s*:\s*"([0-9.]+)s""#, options: .regularExpression) else { return nil }
+        return body[r].split(separator: "\"").last.flatMap { Double($0.dropLast()) } // "41s" → 41
+    }
+
+    /// Sample rate from "audio/L16;codec=pcm;rate=24000" (Gemini's default is 24 kHz).
+    static func rate(_ mime: String) -> Int {
+        mime.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("rate=") }
+            .flatMap { Int($0.dropFirst(5)) } ?? 24000
+    }
+
+    /// 16-bit mono little-endian PCM wrapped in a WAV header.
+    static func wav(_ pcm: Data, rate: Int) -> Data {
+        func le<T: FixedWidthInteger>(_ v: T) -> Data { withUnsafeBytes(of: v.littleEndian) { Data($0) } }
+        var d = Data("RIFF".utf8) + le(UInt32(36 + pcm.count)) + Data("WAVEfmt ".utf8)
+        d += le(UInt32(16)) + le(UInt16(1)) + le(UInt16(1)) + le(UInt32(rate)) + le(UInt32(rate * 2)) + le(UInt16(2)) + le(UInt16(16))
+        return d + Data("data".utf8) + le(UInt32(pcm.count)) + pcm
     }
 }
 
