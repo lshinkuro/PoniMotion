@@ -52,7 +52,15 @@ a work area with loop and export, and auto-follow of the playhead while playing.
 
 ### AI (Claude)
 - **Animation mode**: describe an animation, the AI builds the layers.
-- **Story mode**: a narrated story or infographic video, with voice-over.
+- **Story mode**: a narrated story or infographic video, with voice-over and captions. Scenes vary on purpose:
+  2–3 of them are full-frame three.js worlds with a camera move (dolly, orbit, crane, fly-through), the rest alternate
+  between charts, maps, photos and characters.
+- **Narration voice** (story mode → *Suara narasi*): the macOS voice (offline, default) or one of 8 **Gemini TTS** voices.
+  Gemini needs a free API key from [aistudio.google.com](https://aistudio.google.com) (saved in the Keychain). The free tier
+  has small per-minute and per-day quotas: the app waits out the per-minute limit, and if Gemini fails the whole video
+  uses the macOS voice instead, with a note saying why.
+- **3D**: the AI writes three.js code for clay characters and objects, or for whole 3D worlds with a moving camera.
+  Full-frame 3D layers take longer to preview and export.
 - **Edit mode**: the AI edits the existing project (cut, trim, speed, move, delete, text, colour, transitions, keyframes, effects).
 - **Skills**: built-in design skills (motion design, infographic, code-driven infographics) plus your own `.md` files
   (AI → Skills menu → Import, or drop them in the Skills folder).
@@ -83,6 +91,7 @@ The interface is in Indonesian; it switches to English when the macOS language i
 
 | What | Path |
 |---|---|
+| Anthropic and Gemini API keys | macOS Keychain (service `io.github.lshinkuro.PoniMotion`) |
 | Your own AI skills | `~/Library/Application Support/PoniMotion/Skills/` |
 | Media of untitled projects | `~/Library/Application Support/PoniMotion/Media/` (moved into the project on save) |
 | Sticker cache, autosave | `~/Library/Application Support/PoniMotion/` |
