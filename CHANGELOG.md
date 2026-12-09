@@ -3,6 +3,30 @@
 All notable changes to PoniMotion. Versions follow [semantic versioning](https://semver.org) (see README → Versioning);
 the current version is in [`VERSION`](VERSION).
 
+## [0.4.0] — 2026-12-09
+
+### Added
+- **Edit menu like Figma**: cut, copy and paste layers (groups included), select all / select inverse, copy and paste
+  properties (look only), flip horizontal / vertical (⇧H / ⇧V), hide, lock (⇧⌘L) and align. ⌘C/⌘V/⌘A still act on text
+  while you type.
+- **Canvas right-click menu**: picks the layer under the pointer and offers the edit items plus duplicate, group,
+  order and delete.
+- **Smart guides**: a dragged layer's edges and centre snap to the canvas, other layers' edges and centres, and the layout grid.
+- **Layout grids**: thirds, 12 columns with 6% margins, or a square grid, chosen from the grid button on the canvas.
+- **Align**: left, centre, right, top, middle, bottom, to the canvas for one layer or to each other for several
+  (Inspector → Transform, Edit menu, right-click).
+- **Transitions on cuts**: a button on every cut between back-to-back clips adds a transition in one click. The outgoing clip
+  plays on for 0.5 s so it's a real crossfade and later clips don't move; without footage to spare it fades out then in.
+- **Keyframes**: click a selected key (or a clip-row key under the playhead) again to delete it; right-click a property,
+  a key or a layer to turn its animation off, keeping the value at the playhead.
+
+### Changed
+- **Timeline**: the playhead can be dragged along its whole height, a click on empty space jumps there, it snaps to cuts,
+  markers and keys (⌘ = free), trim handles are wider, and ruler labels space themselves out on long projects.
+- **Look**: solid platinum primary buttons, one jewel accent for what's selected (Jade by default; Iris, Garnet, Amber),
+  flat backdrop without glows, thinner panel rims, sentence-case titles, Avenir Next wordmark.
+- **Speed**: clicking layers in big projects no longer redraws the whole canvas and layer list; image layers are decoded once.
+
 ## [0.3.0] — 2026-12-08
 
 ### Added

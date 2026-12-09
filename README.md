@@ -24,6 +24,10 @@ To update, drag the new version over the old one. Projects, skills and the media
 
 ### Canvas and project
 - Ratios 9:16, 16:9, 1:1, 4:5; 24/30/60 fps; solid background; project duration.
+- Smart guides: a dragged layer's edges and centre snap to the canvas, other layers and the layout grid (⌘ = no snap).
+- Layout grids (thirds, 12 columns, square) and align left/centre/right/top/middle/bottom, to the canvas or to each other.
+- Figma-style Edit menu and canvas right-click menu: cut/copy/paste layers, select all/inverse, copy/paste properties,
+  flip, hide, lock, align.
 - Projects are `.ponimotion` packages (a folder shown as one file) holding the project JSON and copies of its media.
 - Untitled projects are autosaved and offered again after a crash; Home lists recent projects.
 
@@ -33,6 +37,7 @@ To update, drag the new version over the old one. Projects, skills and the media
 - **Shapes and bezier paths**, **images** (PNG/JPG/HEIC, background removal), **icons** (searchable SF Symbols as vectors),
   **stickers** (Fluent Emoji: 3D clay, cartoon, flat, line).
 - **Video and audio** with cut, trim, speed, split at playhead, ripple delete and transitions; record voice from the microphone.
+  A button on each cut between back-to-back clips adds a transition in one click (a real crossfade, like CapCut).
 - **HTML/CSS layers** (animated web content rendered frame by frame) and **3D objects** with three.js (editable code, AI-generated).
 - **Groups**, parenting, masks (clip to the layer below), blend modes.
 
@@ -48,7 +53,8 @@ Blur, glow, shadows, RGB split, glitch, shine, halftone, gradient overlay, kalei
 
 ### Timeline
 Property rows, keyframe selection (click, shift-click, box) with move/ease/delete, layer switches, clip menu,
-a work area with loop and export, and auto-follow of the playhead while playing.
+a work area with loop and export, and auto-follow of the playhead while playing. Drag the playhead anywhere along its line
+or click empty space to jump; click a selected key again to delete it; right-click a property or layer to turn its animation off.
 
 ### AI (Claude)
 - **Animation mode**: describe an animation, the AI builds the layers.
@@ -82,6 +88,10 @@ MP4 (H.264), HEVC, ProRes, GIF, PNG sequence, the current frame as PNG, or audio
 | To front / To back | ⇧⌘] / ⇧⌘[ |
 | Split at playhead | ⇧⌘D |
 | Ripple delete | ⇧⌘⌫ |
+| Cut / Copy / Paste layers | ⌘X / ⌘C / ⌘V |
+| Select all / Select inverse | ⌘A / ⇧⌘A |
+| Flip horizontal / vertical | ⇧H / ⇧V |
+| Lock / unlock | ⇧⌘L |
 | Copy / paste keyframes | ⌥⌘C / ⌥⌘V |
 | Home | ⇧⌘H |
 
