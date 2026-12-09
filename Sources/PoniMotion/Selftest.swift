@@ -16,6 +16,89 @@ import MotionCore
         e.deleteSelected()
         check(e.selection == nil && e.selectedIndex == nil, "deleteSelected clears selection")
 
+        // editMenu: copy/paste a group gives fresh ids with links kept; select all / inverse; paste style; flip all
+        let em = Editor()
+        em.add(.rectangle); em.add(.ellipse); em.add(.text)
+        em.selection = em.doc.layers[0].id; em.extraSelection = [em.doc.layers[1].id]
+        em.groupSelected()
+        let emGroup = em.selection!
+        em.copySelected(); em.paste()
+        let pastedGroup = em.selection!, members = em.doc.layers.filter { $0.group == pastedGroup }
+        check(em.doc.layers.count == 7 && pastedGroup != emGroup && members.count == 2 && !members.contains { $0.group == emGroup }, "paste copies a group with new ids")
+        em.selectAll()
+        check(em.selectedIDs == Set(em.doc.layers.filter { $0.group == nil }.map(\.id)), "select all picks top-level layers")
+        em.selection = emGroup; em.selectAll(inverse: true)
+        check(!em.selectedIDs.contains(emGroup) && em.selectedIDs.count == 2, "select inverse")
+        let emText = em.doc.layers.first { $0.kind == .text }!.id
+        em.edit { d in if let i = d.layers.firstIndex(where: { $0.id == emText }) { d.layers[i].color = RGBA(1, 0, 0); d.layers[i].fontSize = 77 } }
+        em.selection = emText; em.copyStyle()
+        em.selection = members[0].id; em.pasteStyle()
+        let emStyled = em.doc.layers.first { $0.id == members[0].id }!
+        check(emStyled.color == RGBA(1, 0, 0) && emStyled.fontSize != 77, "paste style: look only, font size only between text layers")
+        em.selection = emText; em.extraSelection = [members[0].id]
+        em.setOnSelected(\.flipX)
+        check(em.doc.layers.filter { $0.flipX }.count == 2, "flip all selected")
+
+        // smartGuides: a box snaps by its nearest edge or centre; grids give lines; align moves to canvas / to each other
+        let sb = snapBox(CGRect(x: 103, y: 500, width: 200, height: 100), xs: [100, 960], ys: [], tol: 6)
+        check(sb.dx == -3 && sb.guideX == 100 && sb.dy == 0 && sb.guideY == nil, "box left edge snaps to a line")
+        let sb2 = snapBox(CGRect(x: 857, y: 0, width: 200, height: 100), xs: [960], ys: [], tol: 6)
+        check(sb2.dx == 3 && sb2.guideX == 960, "box centre snaps to the canvas centre")
+        let cols = LayoutGrid.columns.lines(w: 1920, h: 1080)
+        check(cols.xs.count == 24 && abs(cols.xs.first! - 115.2) < 0.01 && abs(cols.xs.last! - (1920 - 115.2)) < 0.01, "12 columns sit inside 6% margins")
+        let al = Editor()
+        al.add(.rectangle); al.add(.ellipse)
+        let r1 = al.doc.layers[0].id, r2 = al.doc.layers[1].id
+        al.setValue(.x, 300, layer: r1); al.setValue(.x, 900, layer: r2)
+        al.selection = r1; al.align(.left)
+        check(abs(al.doc.worldBounds(of: r1, at: 0)!.minX) < 0.5, "align one layer to the canvas edge")
+        al.selection = r1; al.extraSelection = [r2]; al.align(.right)
+        check(abs(al.doc.worldBounds(of: r1, at: 0)!.maxX - al.doc.worldBounds(of: r2, at: 0)!.maxX) < 0.5, "align several to each other")
+        al.undo()
+        check(abs(al.doc.worldBounds(of: r1, at: 0)!.minX) < 0.5, "align undoes in one step")
+
+        // timelineKeys: delete every property's key at one time; stopwatch off keeps the value at the playhead
+        let tk = Editor()
+        tk.add(.rectangle)
+        let tkID = tk.selection!
+        tk.edit { d in
+            d.layers[0].tracks[.x] = { var t = Track(0); t.keys = [0: Key(value: 100), 2: Key(value: 300)]; return t }()
+            d.layers[0].tracks[.y] = { var t = Track(0); t.keys = [2: Key(value: 50)]; return t }()
+        }
+        tk.deleteKeys(at: 2, layer: tkID)
+        check(tk.doc.layers[0].tracks[.x]!.keys.keys.sorted() == [0] && tk.doc.layers[0].tracks[.y]!.keys.isEmpty, "delete keys at a time")
+        tk.undo()
+        tk.time = 1
+        tk.clearKeys(.prop(.x), layer: tkID)
+        check(tk.doc.layers[0].tracks[.x]!.keys.isEmpty && tk.doc.layers[0].tracks[.x]!.base == 200 && !tk.doc.layers[0].tracks[.y]!.keys.isEmpty,
+              "stopwatch off one property keeps its value at the playhead")
+        tk.clearKeys(nil, layer: tkID)
+        check(tk.doc.layers[0].keyTimes.isEmpty, "stopwatch off all properties")
+
+        // cutTransitions: back-to-back clips form a cut; a transition overlaps them (crossfade) and removing restores the cut
+        let ct = Editor()
+        ct.add(.image); ct.add(.image)
+        ct.edit { d in d.layers[0].inPoint = 0; d.layers[0].outPoint = 2; d.layers[1].inPoint = 2; d.layers[1].outPoint = 4 }
+        let ctA = ct.doc.layers[0].id, ctB = ct.doc.layers[1].id
+        check(ct.junctions()[ctB]?.from == ctA && ct.junctions()[ctA] == nil, "cut found between back-to-back clips")
+        ct.setTransition(.fade, from: ctA, to: ctB)
+        check(ct.doc.layers[0].outPoint == 2.5 && ct.doc.layers[1].transitionIn == Transition(kind: .fade) && ct.doc.layers[0].transitionOut == nil
+              && ct.junctions()[ctB]?.kind == .fade, "crossfade: outgoing plays on, the clip on top fades in")
+        ct.setTransition(nil, from: ctA, to: ctB)
+        check(ct.doc.layers[0].outPoint == 2 && ct.doc.layers[1].transitionIn == nil && ct.junctions()[ctB]?.kind == nil, "removing restores the cut")
+        ct.edit { d in d.layers.swapAt(0, 1) } // outgoing on top: it fades out instead
+        ct.setTransition(.slideLeft, from: ctA, to: ctB)
+        check(ct.doc.layers.first { $0.id == ctA }?.transitionOut?.kind == .slideLeft && ct.doc.layers.first { $0.id == ctB }?.transitionIn == nil,
+              "outgoing clip on top does the transition")
+        var ctDoc = Project()
+        var v1 = Project.newLayer(.video, in: ctDoc); v1.media = "a.mov"; v1.mediaDuration = 2; v1.inPoint = 0; v1.outPoint = 2
+        var v2 = Project.newLayer(.video, in: ctDoc); v2.media = "b.mov"; v2.mediaDuration = 2; v2.inPoint = 2; v2.outPoint = 4
+        ctDoc.layers = [v1, v2]
+        let cve = Editor(); cve.load(ctDoc, url: nil)
+        cve.setTransition(.fade, from: v1.id, to: v2.id)
+        check(cve.doc.layers[0].outPoint == 2 && cve.doc.layers[0].transitionOut?.duration == 0.25 && cve.doc.layers[1].transitionIn?.duration == 0.25,
+              "no footage to spare: half out, half in")
+
         // dragUndoIsOneStep: a drag is many setValue calls; one undo returns to the start
         let u = Editor()
         u.add(.rectangle)
@@ -269,8 +352,8 @@ import MotionCore
         check(Recents.existing(rec).map(\.path) == [f1.path], "recents drop missing files")
 
         // canvasSnap: nearest guide within tolerance per axis; locked layers can't be hit
-        let sn = snapPoint(CGPoint(x: 957, y: 300), xs: [0, 960, 1920], ys: [0, 540, 1080], tol: 6)
-        check(sn.point == CGPoint(x: 960, y: 300) && sn.guideX == 960 && sn.guideY == nil, "snap x only")
+        let sn = snapBox(CGRect(x: 957, y: 300, width: 0, height: 0), xs: [0, 960, 1920], ys: [0, 540, 1080], tol: 6)
+        check(sn.dx == 3 && sn.dy == 0 && sn.guideX == 960 && sn.guideY == nil, "snap x only")
         var lk = Project()
         lk.layers = [Project.newLayer(.rectangle, in: lk)]
         lk.layers[0].locked = true

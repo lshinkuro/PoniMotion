@@ -483,3 +483,56 @@
 "Titik pusat" = "Anchor point";
 "Titik pusat putar & skala" = "Pivot for rotation and scale";
 "Seret untuk memindah titik pusat" = "Drag to move the anchor point";
+
+/* Edit menu (Figma-style) */
+"Potong" = "Cut";
+"Salin" = "Copy";
+"Tempel" = "Paste";
+"Pilih semua" = "Select All";
+"Balik pilihan" = "Select Inverse";
+"Salin properti" = "Copy Properties";
+"Tempel properti" = "Paste Properties";
+"Balik horizontal (⇧H)" = "Flip Horizontal (⇧H)";
+"Balik vertikal (⇧V)" = "Flip Vertical (⇧V)";
+"Sembunyikan / tampilkan" = "Show / Hide";
+"Kunci / buka kunci" = "Lock / Unlock";
+
+/* Gemini narration */
+"Suara narasi" = "Narration voice";
+"Menunggu kuota Gemini…" = "Waiting for Gemini quota…";
+"Kunci API Gemini (gratis)" = "Gemini API key (free)";
+"Buat gratis di aistudio.google.com → Get API key. Disimpan di Keychain Mac ini. Kalau kuota habis, narasi memakai suara macOS." = "Create one free at aistudio.google.com → Get API key. Saved in this Mac's Keychain. If the quota runs out, the macOS voice is used.";
+"Video dibuat dengan suara macOS karena suara Gemini gagal:" = "Video made with the macOS voice because the Gemini voice failed:";
+"Kunci API Gemini ditolak atau model tidak tersedia." = "Gemini API key rejected or model unavailable.";
+"Kuota gratis Gemini habis untuk hari ini." = "Gemini's free quota is used up for today.";
+"Informatif" = "Informative";
+"Tegas" = "Firm";
+"Ringan" = "Light";
+"Ceria" = "Cheerful";
+"Bersemangat" = "Excitable";
+"Muda" = "Youthful";
+"Mantap" = "Steady";
+"Hangat" = "Warm";
+
+/* Layout grid, align, timeline */
+"Ratakan" = "Align";
+"Rata kiri" = "Align Left";
+"Tengah horizontal" = "Align Horizontal Centers";
+"Rata kanan" = "Align Right";
+"Rata atas" = "Align Top";
+"Tengah vertikal" = "Align Vertical Centers";
+"Rata bawah" = "Align Bottom";
+"Tanpa grid" = "No grid";
+"Sepertiga" = "Thirds";
+"12 kolom" = "12 columns";
+"Kotak" = "Square";
+"Grid layout (layer menempel ke garisnya)" = "Layout grid (layers snap to its lines)";
+
+/* Timeline keyframes */
+"Hapus keyframe di sini" = "Delete keyframes here";
+"Matikan semua animasi layer ini" = "Turn off all animation on this layer";
+"Matikan animasi (hapus semua keyframe)" = "Turn off animation (delete all keyframes)";
+
+/* Cut transitions */
+"Tanpa transisi" = "No transition";
+"Tambah transisi di sambungan" = "Add a transition on this cut";

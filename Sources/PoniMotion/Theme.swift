@@ -9,31 +9,36 @@ extension Color {
     }
 }
 
-/// The one brand colour (a two-stop accent chosen in Tata Letak → Aksen); everything else stays neutral.
+/// Two roles, kept apart so the interface stays calm:
+/// - `accentFill` / `onAccent`: primary buttons and active tabs, a solid platinum (graphite in light mode), no gradients.
+/// - `accent` / `ink`: one jewel tone (chosen in Tata Letak → Aksen) for what is selected or live: selection box, playhead, keys.
 /// Views rebuild on change via `.id(accentID)` at the root.
 enum Palette {
     static let accents: [(id: String, name: String, a: UInt32, b: UInt32)] = [
-        ("champagne", "Champagne", 0xEBCF94, 0xC2974F), ("aurora", "Aurora", 0x34D399, 0x38BDF8),
-        ("rose", "Rose", 0xF9B4C8, 0xE0607E), ("sapphire", "Sapphire", 0x9DB8FF, 0x5B6CF0),
+        ("jade", "Jade", 0x8FD4B9, 0x4E9F84), ("iris", "Iris", 0xAEB0F7, 0x6F72DE),
+        ("garnet", "Garnet", 0xE89AAC, 0xB4506B), ("amber", "Amber", 0xE6C489, 0xAE8440),
     ]
     static var current: (id: String, name: String, a: UInt32, b: UInt32) {
-        let id = UserDefaults.standard.string(forKey: "accent") ?? "champagne"
+        let id = UserDefaults.standard.string(forKey: "accent") ?? "jade"
         return accents.first { $0.id == id } ?? accents[0]
     }
     static var accent: Color { Color(hex: current.a) }
     static var accent2: Color { Color(hex: current.b) }
-    /// Accent for text and icons: the light stop on dark, a deepened second stop on light (champagne on cream is unreadable).
+    private static var dark: Bool { NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    /// Accent for text and icons: the light stop on dark, a deepened second stop on light (pale tones are unreadable there).
     static var ink: Color {
-        let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if dark { return accent }
         let b = current.b
-        return Color(red: Double(b >> 16 & 0xFF) / 255 * 0.6, green: Double(b >> 8 & 0xFF) / 255 * 0.6, blue: Double(b & 0xFF) / 255 * 0.6)
+        return Color(red: Double(b >> 16 & 0xFF) / 255 * 0.7, green: Double(b >> 8 & 0xFF) / 255 * 0.7, blue: Double(b & 0xFF) / 255 * 0.7)
     }
-    static var accentFill: LinearGradient { LinearGradient(colors: [accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing) }
-    static let onAccent = Color.black.opacity(0.85) // text and icons on an accent fill
-    /// Light catching the top edge of an accent fill; stroke it over `Palette.accentFill`.
-    static let sheen = LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0)], startPoint: .top, endPoint: .center)
-    static let hairline = Color.primary.opacity(0.08)
+    /// Primary fill: platinum on dark, graphite on light. A gradient type so existing `.opacity` / `AnyShapeStyle` uses keep working.
+    static var accentFill: LinearGradient {
+        let c = dark ? Color(hex: 0xE8E6E1) : Color(hex: 0x232326)
+        return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom)
+    }
+    static var onAccent: Color { dark ? Color(hex: 0x161618) : Color(hex: 0xF4F3F0) } // text and icons on `accentFill`
+    static let sheen = LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom) // no gloss: flat fills read cleaner
+    static let hairline = Color.primary.opacity(0.07)
 }
 
 /// Translates a string that arrives at runtime; literals in `Text` translate themselves.
@@ -86,9 +91,7 @@ struct TabBar<T: Hashable>: View {
 struct HeroBackground: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(hex: 0x1C1C21), Color(hex: 0x0B0B0E)], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Palette.accent.opacity(0.16), .clear], center: .topTrailing, startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [Palette.accent2.opacity(0.08), .clear], center: .bottomLeading, startRadius: 0, endRadius: 480)
+            LinearGradient(colors: [Color(hex: 0x1A1A1D), Color(hex: 0x141416)], startPoint: .top, endPoint: .bottom)
         }
     }
 }
@@ -98,9 +101,7 @@ struct LuxBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         ZStack {
-            (scheme == .dark ? LinearGradient(colors: [Color(hex: 0x101013), Color(hex: 0x070709)], startPoint: .top, endPoint: .bottom)
-                             : LinearGradient(colors: [Color(hex: 0xF1EEE8), Color(hex: 0xE4E0D8)], startPoint: .top, endPoint: .bottom))
-            RadialGradient(colors: [Palette.accent.opacity(scheme == .dark ? 0.10 : 0.18), .clear], center: .top, startRadius: 0, endRadius: 700)
+            scheme == .dark ? Color(hex: 0x111113) : Color(hex: 0xE9E9EC)
         }
         .ignoresSafeArea()
     }
@@ -113,8 +114,8 @@ extension View {
         return self
             .background(.regularMaterial, in: shape)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+            .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
     }
 }
 
@@ -127,12 +128,12 @@ struct Card<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(alignment: .leading, spacing: 12) {
             if let title {
                 HStack(spacing: 6) {
                     if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
-                    Text(tr(title).uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.8)
+                    Text(tr(title)).font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(.secondary)
             }
@@ -140,7 +141,7 @@ struct Card<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.035), in: shape)
+        .background(Color.primary.opacity(0.025), in: shape)
         .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
     }
 }

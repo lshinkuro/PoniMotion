@@ -83,7 +83,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("PoniMotion").font(.system(size: 34, weight: .bold)).foregroundStyle(Palette.accentFill)
+                            Text("PoniMotion").font(.custom("AvenirNext-Bold", size: 34)).tracking(2).foregroundStyle(Palette.accentFill)
                             Text("Animasi, efek, dan video dalam satu kanvas.").foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -114,7 +114,7 @@ struct HomeView: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(tr(title).uppercased()).font(.system(size: 11, weight: .semibold)).tracking(0.8).foregroundStyle(.secondary)
+            Text(tr(title)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             c()
         }
     }

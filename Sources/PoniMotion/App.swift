@@ -4,7 +4,7 @@ import MotionCore
 @main struct PoniMotionApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @AppStorage("appearance") private var appearance = "dark"
-    @AppStorage("accent") private var accent = "champagne"
+    @AppStorage("accent") private var accent = "jade"
     private var editor: Editor { delegate.editor }
 
     init() {

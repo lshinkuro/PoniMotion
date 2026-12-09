@@ -222,19 +222,153 @@ import MotionCore
     func duplicateSelected() {
         guard let i = selectedIndex else { return }
         let src = doc.layers[i]
-        let family = [src] + (src.kind == .group ? doc.descendants(of: src.id) : [])
+        var copies = Self.cloned([src] + (src.kind == .group ? doc.descendants(of: src.id) : []))
+        copies[0].name += " " + tr("salinan")
+        let top = copies[0]
+        edit { d in d.layers.insert(top, at: i + 1); d.layers.append(contentsOf: copies.dropFirst()) }
+        selection = top.id; extraSelection = []
+    }
+
+    /// Fresh ids for a set of layers, with group/parent links inside the set moved to the copies.
+    private static func cloned(_ family: [Layer]) -> [Layer] {
         let ids = Dictionary(uniqueKeysWithValues: family.map { ($0.id, UUID()) })
-        let copies = family.map { l -> Layer in
+        return family.map { l in
             var c = l
             c.id = ids[l.id]!
             if let g = l.group, let ng = ids[g] { c.group = ng }
             if let p = l.parent, let np = ids[p] { c.parent = np }
             return c
         }
-        var top = copies[0]
-        top.name += " " + tr("salinan")
-        edit { d in d.layers.insert(top, at: i + 1); d.layers.append(contentsOf: copies.dropFirst()) }
-        selection = top.id; extraSelection = []
+    }
+
+    // MARK: Clipboard (Figma-style edit menu)
+
+    /// Copied layers (groups with their members), in stacking order.
+    /// shortcut: in-memory only, so layers don't travel to another app or survive a restart; use NSPasteboard if that's needed.
+    private(set) var layerClipboard: [Layer] = []
+    private var styleClipboard: Layer?
+
+    func copySelected() {
+        var ids = selectedIDs
+        for id in selectedIDs { ids.formUnion(doc.descendants(of: id).map(\.id)) }
+        let family = doc.layers.filter { ids.contains($0.id) }
+        if !family.isEmpty { layerClipboard = family }
+    }
+
+    func cutSelected() { copySelected(); deleteSelected() }
+
+    /// Pastes above the selection (or on top), in place. Links to layers that aren't in this project are dropped.
+    func paste() {
+        guard !layerClipboard.isEmpty else { return }
+        var copies = Self.cloned(layerClipboard)
+        let known = Set(doc.layers.map(\.id)).union(copies.map(\.id))
+        for i in copies.indices {
+            if let g = copies[i].group, !known.contains(g) { copies[i].group = nil }
+            if let p = copies[i].parent, !known.contains(p) { copies[i].parent = nil }
+        }
+        let at = selectedIndex.map { $0 + 1 } ?? doc.layers.count
+        edit { d in d.layers.insert(contentsOf: copies, at: min(at, d.layers.count)) }
+        let tops = copies.filter { c in !copies.contains { $0.id == c.group } }.map(\.id)
+        selection = tops.last; extraSelection = Set(tops.dropLast()) // after `selection`, whose didSet clears extras
+    }
+
+    /// Selects every top-level layer, or (inverse) every top-level layer that isn't selected.
+    func selectAll(inverse: Bool = false) {
+        let picked = selectedIDs
+        let ids = doc.layers.filter { $0.group == nil && (!inverse || !picked.contains($0.id)) }.map(\.id)
+        selection = ids.last; extraSelection = Set(ids.dropLast()) // after `selection`, whose didSet clears extras
+    }
+
+    /// Copies the look (fill, stroke, depth, effects, blend, font, text box) of the selected layer.
+    func copyStyle() { styleClipboard = selectedIndex.map { doc.layers[$0] } }
+    var hasStyle: Bool { styleClipboard != nil }
+
+    func pasteStyle() {
+        guard let src = styleClipboard else { return }
+        let ids = selectedIDs
+        edit { d in
+            for i in d.layers.indices where ids.contains(d.layers[i].id) {
+                d.layers[i].color = src.color; d.layers[i].fill = src.fill; d.layers[i].stroke = src.stroke; d.layers[i].depth = src.depth
+                d.layers[i].effects = src.effects; d.layers[i].blend = src.blend; d.layers[i].textBox = src.textBox
+                if d.layers[i].kind == .text && src.kind == .text {
+                    d.layers[i].fontName = src.fontName; d.layers[i].fontSize = src.fontSize; d.layers[i].tracking = src.tracking
+                }
+            }
+        }
+    }
+
+    enum Align: String, CaseIterable { case left, centerX, right, top, centerY, bottom }
+
+    /// Figma's align: one layer lines up with the canvas, several with the box around them. One undo step.
+    func align(_ a: Align) {
+        let t = time, ids = doc.layers.filter { selectedIDs.contains($0.id) }.map(\.id)
+        let boxes = ids.compactMap { id in doc.worldBounds(of: id, at: t).map { (id, $0) } }
+        guard !boxes.isEmpty else { return }
+        let ref = boxes.count == 1 ? CGRect(x: 0, y: 0, width: doc.width, height: doc.height) : boxes.map(\.1).reduce(boxes[0].1) { $0.union($1) }
+        beginGesture()
+        for (id, b) in boxes {
+            let d: CGSize = switch a {
+            case .left: CGSize(width: ref.minX - b.minX, height: 0)
+            case .centerX: CGSize(width: ref.midX - b.midX, height: 0)
+            case .right: CGSize(width: ref.maxX - b.maxX, height: 0)
+            case .top: CGSize(width: 0, height: ref.minY - b.minY)
+            case .centerY: CGSize(width: 0, height: ref.midY - b.midY)
+            case .bottom: CGSize(width: 0, height: ref.maxY - b.maxY)
+            }
+            guard let l = doc.layers.first(where: { $0.id == id }) else { continue }
+            let local = localDelta(id, d) // parent space, like a canvas drag
+            setValue(.x, l.v(.x, t) + local.width, layer: id)
+            setValue(.y, l.v(.y, t) + local.height, layer: id)
+        }
+        endGesture()
+    }
+
+    /// Flips or toggles a switch on every selected layer as one undo step (all on if any is off, like Figma).
+    func setOnSelected(_ kp: WritableKeyPath<Layer, Bool>) {
+        let ids = selectedIDs
+        let on = doc.layers.contains { ids.contains($0.id) && !$0[keyPath: kp] }
+        edit { d in for i in d.layers.indices where ids.contains(d.layers[i].id) { d.layers[i][keyPath: kp] = on } }
+    }
+
+    // MARK: Transitions on cuts (CapCut-style)
+
+    /// Cuts between back-to-back clips (top-level video and image layers): for each incoming clip, the one ending at its start,
+    /// plus the transition on that cut. A clip already crossfading ends up to 2 s past the cut, so it still counts.
+    func junctions() -> [UUID: (from: UUID, kind: TransitionKind?)] {
+        let clips = doc.layers.filter { ($0.kind == .video || $0.kind == .image) && $0.group == nil }
+        let frame = 1 / doc.fps
+        var out: [UUID: (from: UUID, kind: TransitionKind?)] = [:]
+        for b in clips {
+            let near = clips.filter { $0.id != b.id && $0.inPoint < b.inPoint - frame / 2 && $0.outPoint >= b.inPoint - frame / 2 && $0.outPoint <= b.inPoint + 2 + frame }
+            guard let a = near.min(by: { abs($0.outPoint - b.inPoint) < abs($1.outPoint - b.inPoint) }) else { continue }
+            let applied = b.transitionIn != nil || a.transitionOut != nil
+            guard abs(a.outPoint - b.inPoint) < frame || applied else { continue } // an overlap nobody made a transition for isn't a cut
+            out[b.id] = (a.id, b.transitionIn?.kind ?? a.transitionOut?.kind)
+        }
+        return out
+    }
+
+    /// Puts a transition on the cut from `from` to `to` (nil removes it). The outgoing clip plays on for `seconds` under or over
+    /// the incoming one, so it's a real crossfade and nothing later moves. Media without footage to spare: half out, half in.
+    func setTransition(_ kind: TransitionKind?, from aID: UUID, to bID: UUID, seconds: Double = 0.5) {
+        edit { d in
+            guard let ia = d.layers.firstIndex(where: { $0.id == aID }), let ib = d.layers.firstIndex(where: { $0.id == bID }) else { return }
+            let cut = d.layers[ib].inPoint
+            d.layers[ia].outPoint = min(d.layers[ia].outPoint, cut) // undo an earlier crossfade first
+            d.layers[ia].transitionOut = nil; d.layers[ib].transitionIn = nil
+            guard let kind else { return }
+            let a = d.layers[ia]
+            let spare = (a.media != nil ? a.maxOutPoint : .infinity) - cut
+            if spare >= seconds - 1e-6 {
+                d.layers[ia].outPoint = cut + seconds
+                // the clip drawn on top does the transition over the other one
+                if ib > ia { d.layers[ib].transitionIn = Transition(kind: kind, duration: seconds) }
+                else { d.layers[ia].transitionOut = Transition(kind: kind, duration: seconds) }
+            } else {
+                d.layers[ia].transitionOut = Transition(kind: kind, duration: seconds / 2)
+                d.layers[ib].transitionIn = Transition(kind: kind, duration: seconds / 2)
+            }
+        }
     }
 
     /// Deletes every selected layer (groups with their members). Layers parented to a deleted one stay put.
@@ -501,6 +635,27 @@ import MotionCore
     struct KeyRef: Hashable { var layer: UUID; var channel: Channel; var time: Double }
     var selectedKeys: Set<KeyRef> = []
 
+    /// Stopwatch off, like After Effects: removes every key of one property (all of the layer's when `channel` is nil),
+    /// each property keeping its value at the playhead.
+    func clearKeys(_ channel: Channel?, layer id: UUID) {
+        let t = time
+        edit { d in
+            guard let i = d.layers.firstIndex(where: { $0.id == id }) else { return }
+            func freeze(_ tr: inout Track) { if !tr.keys.isEmpty { tr.base = tr.value(at: t); tr.keys = [:] } }
+            if let channel { d.layers[i].updateTrack(channel, freeze) } else { d.layers[i].forEachTrack(freeze) }
+        }
+        selectedKeys = selectedKeys.filter { $0.layer != id || (channel != nil && $0.channel != channel) }
+    }
+
+    /// Deletes the keys of every property at one time (the ◆ on a clip row).
+    func deleteKeys(at kt: Double, layer id: UUID) {
+        edit { d in
+            guard let i = d.layers.firstIndex(where: { $0.id == id }) else { return }
+            d.layers[i].forEachTrack { if $0.keys[kt] != nil { $0.toggleKey(at: kt) } }
+        }
+        selectedKeys = selectedKeys.filter { $0.layer != id || $0.time != kt }
+    }
+
     func deleteSelectedKeys() {
         let refs = selectedKeys
         edit { d in
@@ -582,6 +737,8 @@ import MotionCore
             case "i": e.setWorkArea(start: true)
             case "o": e.setWorkArea(start: false)
             case "p": e.penMode.toggle()
+            case "h" where shift && e.selection != nil: e.setOnSelected(\.flipX) // Figma: ⇧H / ⇧V flip
+            case "v" where shift && e.selection != nil: e.setOnSelected(\.flipY)
             default: return false
             }
         }

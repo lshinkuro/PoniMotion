@@ -28,7 +28,7 @@ struct LayoutCommands: Commands {
     @AppStorage(LayoutKey.timeline) private var timeline = true
     @AppStorage(LayoutKey.inspectorLeft) private var inspectorLeft = false
     @AppStorage("appearance") private var appearance = "dark"
-    @AppStorage("accent") private var accent = "champagne"
+    @AppStorage("accent") private var accent = "jade"
 
     var body: some Commands {
         CommandMenu("Tata Letak") {

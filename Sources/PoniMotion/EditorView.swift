@@ -62,7 +62,7 @@ struct EditorView: View {
             HStack(spacing: 12) {
                 Button { FileActions.goHome(editor) } label: { Image(systemName: "house.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).tip("Beranda").keyboardShortcut("h", modifiers: [.command, .shift])
-                Text("PoniMotion").font(.system(size: 15, weight: .semibold, design: .serif)).foregroundStyle(Palette.accentFill)
+                Text("PoniMotion").font(.custom("AvenirNext-Bold", size: 15)).tracking(1).foregroundStyle(Palette.accentFill)
                 Live { // reading the project here would redraw the whole editor on every edit
                     Picker("", selection: Binding(get: { editor.doc.aspect }, set: { a in editor.edit { $0.aspect = a } })) {
                         ForEach(Aspect.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -81,7 +81,7 @@ struct EditorView: View {
                 Button { showAI = true } label: {
                     Label(tr("AI"), systemImage: "sparkles").font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 5)
-                        .overlay(Capsule().strokeBorder(Palette.accentFill, lineWidth: 1.2))
+                        .overlay(Capsule().strokeBorder(Palette.ink.opacity(0.7), lineWidth: 1))
                         .foregroundStyle(Palette.ink)
                 }
                 .buttonStyle(.plain).tip("Buat animasi dengan AI").keyboardShortcut("k")

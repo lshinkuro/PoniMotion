@@ -6,7 +6,9 @@ extension Color {
 }
 
 /// Renders the composition at one point in time. Used by both preview and export.
-struct SceneView: View {
+/// Equatable on its inputs (comparing projects is far cheaper than drawing them); async web/3D frames still
+/// refresh it through `WebFrames.tick`, which its body observes.
+struct SceneView: View, Equatable {
     let doc: Project
     let time: Double
     var mediaRoot: URL? = nil
@@ -75,7 +77,7 @@ struct SceneView: View {
         let cropped = crop.contains { $0 > 0 }
         let keep = CGRect(x: s.width * crop[0], y: s.height * crop[2],
                           width: max(s.width * (1 - crop[0] - crop[1]), 0), height: max(s.height * (1 - crop[2] - crop[3]), 0))
-        let still: NSImage? = l.kind == .image ? l.imageData.flatMap(NSImage.init(data:)) : frame.map { NSImage(cgImage: $0, size: .zero) }
+        let still: NSImage? = l.kind == .image ? l.imageData.flatMap(DecodedImages.image) : frame.map { NSImage(cgImage: $0, size: .zero) }
         return finish(l, ts, AnyView(ZStack(alignment: .topLeading) {
             if l.blurFill, let still { // CapCut "background blur": the clip itself, blurred, filling the canvas
                 Image(nsImage: still).resizable().scaledToFill()
@@ -180,7 +182,7 @@ struct LayerView: View {
         case .image where layer.symbol != nil:
             Image(systemName: layer.symbol!).resizable().scaledToFit().foregroundStyle(fill)
         case .image:
-            if let d = layer.imageData, let img = NSImage(data: d) { Image(nsImage: img).resizable().scaledToFit() }
+            if let d = layer.imageData, let img = DecodedImages.image(d) { Image(nsImage: img).resizable().scaledToFit() }
         }
     }
 
@@ -357,16 +359,22 @@ extension MotionCore.BlendMode {
     }
 }
 
-/// Moves `p` onto the nearest guide per axis when within `tol` (same units as p).
-func snapPoint(_ p: CGPoint, xs: [Double], ys: [Double], tol: Double) -> (point: CGPoint, guideX: Double?, guideY: Double?) {
-    let gx = xs.min { abs($0 - p.x) < abs($1 - p.x) }.flatMap { abs($0 - p.x) <= tol ? $0 : nil }
-    let gy = ys.min { abs($0 - p.y) < abs($1 - p.y) }.flatMap { abs($0 - p.y) <= tol ? $0 : nil }
-    return (CGPoint(x: gx ?? p.x, y: gy ?? p.y), gx, gy)
+/// Image layers decoded once, not on every frame and every click.
+@MainActor enum DecodedImages {
+    private static var cache: [Data: NSImage] = [:]
+
+    static func image(_ d: Data) -> NSImage? {
+        if let hit = cache[d] { return hit }
+        guard let img = NSImage(data: d) else { return nil }
+        if cache.count >= 300 { cache.removeAll() } // shortcut: crude bound; switch to an LRU if projects hold more distinct images
+        cache[d] = img
+        return img
+    }
 }
 
-/// Anchors of shown layers that stay still while `id` is dragged (not it, its group members, or anything
+/// Shown layers that stay still while `id` is dragged (not it, its group members, or anything
 /// parented/grouped under them) — otherwise the target would move with the drag and keep re-snapping.
-func snapTargets(_ doc: Project, excluding id: UUID, at t: Double) -> [CGPoint] {
+func stillLayers(_ doc: Project, excluding id: UUID, at t: Double) -> [Layer] {
     func movesWith(_ l: Layer) -> Bool {
         var seen = Set<UUID>(), cur: Layer? = l
         while let c = cur, seen.insert(c.id).inserted {
@@ -375,5 +383,39 @@ func snapTargets(_ doc: Project, excluding id: UUID, at t: Double) -> [CGPoint] 
         }
         return false
     }
-    return doc.visibleLayers(at: t).filter { $0.kind != .group && !movesWith($0) }.map { doc.anchorPoint(of: $0.id, at: t) }
+    return doc.visibleLayers(at: t).filter { $0.kind != .group && !movesWith($0) }
+}
+
+func snapTargets(_ doc: Project, excluding id: UUID, at t: Double) -> [CGPoint] {
+    stillLayers(doc, excluding: id, at: t).map { doc.anchorPoint(of: $0.id, at: t) }
+}
+
+/// Smart guides: the shift that puts the box's nearest edge or centre on a target line (per axis, within `tol`),
+/// and the line it snapped to.
+func snapBox(_ box: CGRect, xs: [Double], ys: [Double], tol: Double) -> (dx: Double, dy: Double, guideX: Double?, guideY: Double?) {
+    func best(_ own: [Double], _ lines: [Double]) -> (shift: Double, line: Double)? {
+        own.flatMap { o in lines.map { (shift: $0 - o, line: $0) } }.filter { abs($0.shift) <= tol }.min { abs($0.shift) < abs($1.shift) }
+    }
+    let bx = best([box.minX, box.midX, box.maxX], xs), by = best([box.minY, box.midY, box.maxY], ys)
+    return (bx?.shift ?? 0, by?.shift ?? 0, bx?.line, by?.line)
+}
+
+/// Layout grids for the canvas (drawn and snapped to). Columns use the 6% margins the AI skills ask for.
+enum LayoutGrid: String, CaseIterable {
+    case none, thirds, columns, square
+    var label: String { ["Tanpa grid", "Sepertiga", "12 kolom", "Kotak"][Self.allCases.firstIndex(of: self)!] }
+
+    /// Vertical (xs) and horizontal (ys) lines in canvas pixels.
+    func lines(w: Double, h: Double) -> (xs: [Double], ys: [Double]) {
+        switch self {
+        case .none: return ([], [])
+        case .thirds: return ([w * 0.05, w / 3, w * 2 / 3, w * 0.95], [h * 0.05, h / 3, h * 2 / 3, h * 0.95])
+        case .columns:
+            let m = w * 0.06, gap = w * 0.02, col = (w - 2 * m - 11 * gap) / 12
+            return ((0..<12).flatMap { i -> [Double] in let x0 = m + Double(i) * (col + gap); return [x0, x0 + col] }, [h * 0.06, h * 0.94])
+        case .square:
+            let cell = min(w, h) / 12
+            return (Array(stride(from: cell, to: w, by: cell)), Array(stride(from: cell, to: h, by: cell)))
+        }
+    }
 }

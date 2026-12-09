@@ -1,20 +1,21 @@
 import SwiftUI
 import MotionCore
 
-enum CanvasKey { static let zoom = "canvas.zoom", grid = "canvas.grid", safe = "canvas.safe" }
+enum CanvasKey { static let zoom = "canvas.zoom", grid = "canvas.layoutGrid", safe = "canvas.safe" }
 
 /// Live preview. Click selects, drag moves (snapping to centre/edges/other layers, ⌘ = no snap),
 /// corner handles scale, the top knob rotates (⇧ = 15° steps).
 struct CanvasView: View {
     let editor: Editor
     @AppStorage(CanvasKey.zoom) private var zoom = 0.0 // 0 = fit
-    @AppStorage(CanvasKey.grid) private var showGrid = false
+    @AppStorage(CanvasKey.grid) private var grid = LayoutGrid.none
     @AppStorage(CanvasKey.safe) private var showSafe = false
-    @State private var dragStart: (id: UUID, x: Double, y: Double, world: CGPoint)?
+    @State private var dragStart: (id: UUID, x: Double, y: Double, world: CGPoint, box: CGRect?)?
     @State private var handleStart: (scale: Double, rotation: Double)?
     @State private var guides: (x: Double?, y: Double?) = (nil, nil)
     @State private var penClosing = false
     @State private var penPressed = false
+    @State private var pointer = Pointer() // a class: hovering must not redraw the canvas
 
     var body: some View {
         GeometryReader { geo in
@@ -36,10 +37,10 @@ struct CanvasView: View {
         let doc = editor.doc, t = editor.time
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                SceneView(doc: doc, time: t, mediaRoot: editor.mediaRoot)
+                SceneView(doc: doc, time: t, mediaRoot: editor.mediaRoot).equatable() // a click only changes the selection: skip redrawing every layer
                     .scaleEffect(k, anchor: .topLeading)
                     .frame(width: doc.width * k, height: doc.height * k, alignment: .topLeading)
-                if showGrid { gridOverlay(k: k) }
+                if grid != .none { gridOverlay(k: k) }
                 if showSafe { safeOverlay(k: k) }
                 guideLines(k: k)
             }
@@ -48,6 +49,8 @@ struct CanvasView: View {
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
             .contentShape(Rectangle())
             .gesture(moveGesture(k: k))
+            .onContinuousHover { if case .active(let p) = $0 { pointer.at = CGPoint(x: p.x / k, y: p.y / k) } }
+            .contextMenu { CanvasMenu(editor: editor) { pickUnderPointer() } }
             // handles live above the clip so they stay grabbable at the canvas edge
             if editor.penMode {
                 penOverlay(k: k)
@@ -204,6 +207,12 @@ struct CanvasView: View {
 
     // MARK: Move + snap
 
+    /// Right-click acts on the layer under the pointer, keeping a multi-selection it belongs to (like Figma).
+    private func pickUnderPointer() {
+        guard let id = layerAt(pointer.at, in: editor.doc, time: editor.time), !editor.selectedIDs.contains(id) else { return }
+        editor.selection = id
+    }
+
     private func moveGesture(k: Double) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
@@ -215,17 +224,19 @@ struct CanvasView: View {
                     editor.selection = layerAt(p, in: editor.doc, time: t)
                     guard let i = editor.selectedIndex else { return }
                     let l = editor.doc.layers[i]
-                    dragStart = (l.id, l.v(.x, t), l.v(.y, t), editor.doc.anchorPoint(of: l.id, at: t))
+                    dragStart = (l.id, l.v(.x, t), l.v(.y, t), editor.doc.anchorPoint(of: l.id, at: t), editor.doc.worldBounds(of: l.id, at: t))
                 }
                 guard let s = dragStart, g.translation != .zero else { return }
                 var target = CGPoint(x: s.world.x + g.translation.width / k, y: s.world.y + g.translation.height / k)
                 if !NSEvent.modifierFlags.contains(.command) {
-                    let others = snapTargets(editor.doc, excluding: s.id, at: t)
-                    let w = editor.doc.width, h = editor.doc.height
-                    let xs: [Double] = [0, w / 2, w] + others.map { Double($0.x) }
-                    let ys: [Double] = [0, h / 2, h] + others.map { Double($0.y) }
-                    let snapped = snapPoint(target, xs: xs, ys: ys, tol: 6 / k)
-                    target = snapped.point
+                    // edges and centres of the layer's box snap to the canvas, the layout grid and other layers' boxes
+                    let doc = editor.doc, w = doc.width, h = doc.height, lines = grid.lines(w: w, h: h)
+                    let others = stillLayers(doc, excluding: s.id, at: t).compactMap { doc.worldBounds(of: $0.id, at: t) }
+                    let xs = [0, w / 2, w] + lines.xs + others.flatMap { [$0.minX, $0.midX, $0.maxX] }
+                    let ys = [0, h / 2, h] + lines.ys + others.flatMap { [$0.minY, $0.midY, $0.maxY] }
+                    let box = (s.box ?? CGRect(origin: s.world, size: .zero)).offsetBy(dx: target.x - s.world.x, dy: target.y - s.world.y)
+                    let snapped = snapBox(box, xs: xs, ys: ys, tol: 6 / k)
+                    target.x += snapped.dx; target.y += snapped.dy
                     guides = (snapped.guideX, snapped.guideY)
                 } else { guides = (nil, nil) }
                 let d = editor.localDelta(s.id, CGSize(width: target.x - s.world.x, height: target.y - s.world.y)) // parent space
@@ -305,15 +316,22 @@ struct CanvasView: View {
     // MARK: Overlays
 
     private func gridOverlay(k: Double) -> some View {
-        let w = editor.doc.width * k, h = editor.doc.height * k
-        return Path { p in
-            for f in [1.0 / 3, 2.0 / 3] {
-                p.move(to: CGPoint(x: w * f, y: 0)); p.addLine(to: CGPoint(x: w * f, y: h))
-                p.move(to: CGPoint(x: 0, y: h * f)); p.addLine(to: CGPoint(x: w, y: h * f))
+        let w = editor.doc.width, h = editor.doc.height, lines = grid.lines(w: w, h: h)
+        return ZStack(alignment: .topLeading) {
+            if grid == .columns { // Figma-style column bands
+                Path { p in
+                    for i in stride(from: 0, to: lines.xs.count - 1, by: 2) {
+                        p.addRect(CGRect(x: lines.xs[i] * k, y: 0, width: (lines.xs[i + 1] - lines.xs[i]) * k, height: h * k))
+                    }
+                }
+                .fill(Color(hex: 0xF43F5E).opacity(0.08))
             }
-            p.addRect(CGRect(x: w * 0.05, y: h * 0.05, width: w * 0.9, height: h * 0.9)) // title safe
+            Path { p in
+                for x in lines.xs { p.move(to: CGPoint(x: x * k, y: 0)); p.addLine(to: CGPoint(x: x * k, y: h * k)) }
+                for y in lines.ys { p.move(to: CGPoint(x: 0, y: y * k)); p.addLine(to: CGPoint(x: w * k, y: y * k)) }
+            }
+            .stroke(grid == .columns ? Color(hex: 0xF43F5E).opacity(0.35) : .white.opacity(0.25), lineWidth: 1)
         }
-        .stroke(.white.opacity(0.25), lineWidth: 1)
         .allowsHitTesting(false)
     }
 
@@ -330,7 +348,12 @@ struct CanvasView: View {
 
     private func controls(fit: Double) -> some View {
         HStack(spacing: 2) {
-            toggle($showGrid, "grid", "Grid")
+            Menu {
+                Picker("", selection: $grid) { ForEach(LayoutGrid.allCases, id: \.self) { Text(tr($0.label)).tag($0) } }.pickerStyle(.inline)
+            } label: {
+                Image(systemName: "grid").font(.system(size: 11, weight: .semibold)).foregroundStyle(grid != .none ? Palette.ink : .secondary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 26, height: 20).tip("Grid layout (layer menempel ke garisnya)")
             toggle($showSafe, "rectangle.inset.filled", "Area aman")
             Menu(zoom > 0 ? "\(Int(zoom * 100))%" : tr("Pas")) {
                 Button(tr("Pas")) { zoom = 0 }
@@ -351,3 +374,5 @@ struct CanvasView: View {
         .buttonStyle(.plain).tip(name)
     }
 }
+
+private final class Pointer { var at = CGPoint.zero }

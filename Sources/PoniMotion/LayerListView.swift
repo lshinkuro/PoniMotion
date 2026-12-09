@@ -10,7 +10,7 @@ struct LayerListView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(tr("Layer").uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(.secondary)
+                Text(tr("Layer")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Menu { AddLayerButtons(editor: editor) } label: { Image(systemName: "plus") }
                     .menuStyle(.borderlessButton).fixedSize().tip("Tambah layer")
@@ -24,7 +24,8 @@ struct LayerListView: View {
                 let rows = editor.doc.displayOrder
                 List(selection: selectionBinding) {
                     ForEach(rows, id: \.layer.id) { r in
-                        row(r.layer, depth: r.depth).tag(r.layer.id)
+                        Same(layer: r.layer, state: [editor.selection == r.layer.id, renaming == r.layer.id, r.depth], content: row(r.layer, depth: r.depth))
+                            .equatable().tag(r.layer.id)
                             .draggable(r.layer.id.uuidString) // drop on another layer = take its place in the stack
                             .dropDestination(for: String.self) { items, _ in
                                 guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }

@@ -39,6 +39,14 @@ struct InspectorView: View {
         let rows = Prop.allCases.filter { ($0 != .reveal || l.kind == .text) && ($0 != .counter || l.text.contains("{n")) && ![.volume, .cropLeft, .cropRight, .cropTop, .cropBottom, .anchorX, .anchorY].contains($0) }.map { ($0, $0.label, ranges[$0] ?? 0...1) }
         return VStack(spacing: 12) {
             Card(title: "Transform", icon: "move.3d") {
+                field("Ratakan") { // one layer: to the canvas; several: to each other
+                    HStack(spacing: 2) {
+                        ForEach(Editor.Align.allCases, id: \.self) { a in
+                            Button { editor.align(a) } label: { Image(systemName: EditMenuItems.alignNames[a]!.1).frame(width: 22, height: 20) }
+                                .buttonStyle(.plain).tip(EditMenuItems.alignNames[a]!.0)
+                        }
+                    }
+                }
                 field("Titik pusat") { // the pivot for rotation and scale; the layer stays in place (drag the circle on the canvas too)
                     Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                         ForEach(0..<3, id: \.self) { r in

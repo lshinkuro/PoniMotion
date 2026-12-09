@@ -17,6 +17,7 @@ struct TimelineView: View {
     @State private var keyDrag: (orig: Double, cur: Double)?
     @State private var expanded: Set<UUID> = []
     @State private var keysMoved: Double? // seconds already applied while dragging selected property keys
+    @State private var clickedAgain = false // the pressed key was already selected / under the playhead: a plain click deletes it
     @State private var box: CGRect?       // marquee over property rows
     @State private var boxBase: Set<Editor.KeyRef> = []
 
@@ -68,6 +69,7 @@ struct TimelineView: View {
                     }
                     GeometryReader { geo in
                         let w = max(geo.size.width - 12, 100) * zoom
+                        let cuts = editor.junctions()
                         ScrollViewReader { proxy in
                             ScrollView(.horizontal) {
                                 VStack(spacing: 0) {
@@ -75,7 +77,9 @@ struct TimelineView: View {
                                     ForEach(rows) { r in
                                         switch r {
                                         case .layer(let l, _):
-                                            Same(layer: l, state: [editor.selection == l.id, w, editor.doc.duration, editor.doc.fps, editor.mediaRoot], content: row(l, w: w))
+                                            let cut = cuts[l.id]
+                                            Same(layer: l, state: [editor.selection == l.id, w, editor.doc.duration, editor.doc.fps, editor.mediaRoot,
+                                                                   cut.map { "\($0.from)\($0.kind?.rawValue ?? "")" } ?? ""], content: row(l, w: w, cut: cut))
                                                 .equatable()
                                         case .channel(let l, let c, _): channelRow(l, c, w: w)
                                         }
@@ -96,6 +100,7 @@ struct TimelineView: View {
                                             }
                                     }
                                 }
+                                .coordinateSpace(name: "timeline") // the playhead moves while dragged, so scrubbing measures here
                                 .frame(width: w, alignment: .leading)
                                 .padding(.trailing, 12)
                             }
@@ -146,6 +151,7 @@ struct TimelineView: View {
             Text(l.name).font(.system(size: 11)).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 .onTapGesture { editor.selection = l.id }
+                .contextMenu { Button(tr("Matikan semua animasi layer ini")) { editor.clearKeys(nil, layer: l.id) }.disabled(l.keyTimes.isEmpty) }
             switchButton(l, \.hidden, on: "eye.slash", off: "eye", tip: "Tampilkan/sembunyikan")
             switchButton(l, \.locked, on: "lock.fill", off: "lock.open", tip: "Kunci")
             switchButton(l, \.solo, on: "s.circle.fill", off: "s.circle", tip: "Solo")
@@ -183,6 +189,10 @@ struct TimelineView: View {
         }
         .foregroundStyle(.secondary)
         .padding(.leading, 30)
+        .frame(width: labelWidth, alignment: .leading).contentShape(Rectangle())
+        .contextMenu {
+            Button(tr("Matikan animasi (hapus semua keyframe)")) { editor.clearKeys(c, layer: l.id) }.disabled(track?.keys.isEmpty ?? true)
+        }
         .frame(width: labelWidth, height: rowHeight, alignment: .leading)
         .background(Color.primary.opacity(0.025))
     }
@@ -209,6 +219,7 @@ struct TimelineView: View {
                     .contextMenu {
                         Menu(tr("Easing")) { easingButtons(ref) }
                         Button(tr("Hapus keyframe")) { if !on { editor.selectedKeys = [ref] }; editor.deleteSelectedKeys() }
+                        Button(tr("Matikan animasi (hapus semua keyframe)")) { editor.clearKeys(c, layer: l.id) }
                     }
                     .help(tr(key.easing.label))
             }
@@ -231,6 +242,7 @@ struct TimelineView: View {
             .onChanged { g in
                 if keysMoved == nil {
                     keysMoved = 0
+                    clickedAgain = !NSEvent.modifierFlags.contains(.shift) && editor.selectedKeys.contains(ref)
                     if NSEvent.modifierFlags.contains(.shift) { editor.selectedKeys.insert(ref) }
                     else if !editor.selectedKeys.contains(ref) { editor.selectedKeys = [ref] }
                     editor.beginGesture(); editor.playing = false
@@ -240,7 +252,11 @@ struct TimelineView: View {
                 if want != keysMoved!, editor.moveSelectedKeys(by: want - keysMoved!) { keysMoved = want }
                 editor.time = editor.doc.snap(ref.time + keysMoved!)
             }
-            .onEnded { _ in keysMoved = nil; editor.endGesture() }
+            .onEnded { g in
+                keysMoved = nil; editor.endGesture()
+                if clickedAgain && abs(g.translation.width) < 3 { editor.selectedKeys = [ref]; editor.deleteSelectedKeys() }
+                clickedAgain = false
+            }
     }
 
     /// Drag on empty timeline space: select every property key inside the box (⇧ adds). A click clears the selection.
@@ -263,7 +279,11 @@ struct TimelineView: View {
                 editor.selectedKeys = hit
             }
             .onEnded { g in
-                if hypot(g.translation.width, g.translation.height) < 3 && boxBase.isEmpty { editor.selectedKeys = [] }
+                if hypot(g.translation.width, g.translation.height) < 3 && boxBase.isEmpty { // a click: clear keys, jump the playhead there
+                    editor.selectedKeys = []
+                    editor.playing = false
+                    editor.time = scrubTime(g.startLocation.x, w: w)
+                }
                 box = nil
             }
     }
@@ -282,23 +302,36 @@ struct TimelineView: View {
     }
 
     private func x(_ t: Double, _ w: Double) -> Double { t / editor.doc.duration * w }
-    private func t(_ x: Double, _ w: Double) -> Double { editor.doc.snap(x / w * editor.doc.duration) }
 
     /// Snap a time to the playhead, markers, ends and other clips (8 px), unless ⌘ is held.
-    private func snapped(_ t: Double, w: Double, excluding id: UUID? = nil) -> Double {
+    private func snapped(_ t: Double, w: Double, excluding id: UUID? = nil, toPlayhead: Bool = true) -> Double {
         guard !NSEvent.modifierFlags.contains(.command) else { return editor.doc.snap(t) }
         let d = editor.doc
         let others = d.layers.filter { $0.id != id }.flatMap { [$0.inPoint, $0.outPoint] }
         let keys = editor.selectedIndex.map { d.layers[$0].keyTimes } ?? []
-        return d.snap(snapTime(t, to: [editor.time, 0, d.duration] + d.markers + others + keys, within: 8 / w * d.duration))
+        return d.snap(snapTime(t, to: (toPlayhead ? [editor.time] : []) + [0, d.duration] + d.markers + others + keys, within: 8 / w * d.duration))
+    }
+
+    /// Playhead time for an x in the timeline, snapped to clip ends, markers and keys (not to itself, or it would stick).
+    private func scrubTime(_ x: Double, w: Double) -> Double {
+        snapped(min(max(x / w, 0), 1) * editor.doc.duration, w: w, toPlayhead: false)
+    }
+
+    /// Click or drag on the ruler or the playhead moves the playhead.
+    private func scrub(w: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline")).onChanged { g in
+            editor.playing = false
+            editor.time = scrubTime(g.location.x, w: w)
+        }
     }
 
     private func ruler(w: Double) -> some View {
-        let step = zoom > 6 ? 0.5 : 1.0
+        // the smallest round step that keeps labels ≥ 48 px apart, so long projects don't print a smear of numbers
+        let step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].first { $0 / max(editor.doc.duration, 0.1) * w >= 48 } ?? 600
         return ZStack(alignment: .topLeading) {
             ForEach(Array(stride(from: 0.0, through: editor.doc.duration, by: step)), id: \.self) { s in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(step < 1 ? String(format: "%.1fs", s) : "\(Int(s))s").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                    Text(step < 1 ? String(format: "%.1fs", s) : s >= 60 && step >= 60 ? "\(Int(s) / 60)m" : "\(Int(s))s").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
                     Rectangle().fill(Palette.hairline).frame(width: 1, height: 6)
                 }
                 .offset(x: x(s, w))
@@ -312,20 +345,25 @@ struct TimelineView: View {
         }
         .frame(width: w, height: rulerHeight, alignment: .topLeading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-            editor.playing = false
-            editor.time = t(g.location.x, w)
-        })
+        .gesture(scrub(w: w))
     }
 
+    /// The line plus a head in the ruler; grabbable in a 14 px strip along its whole height.
     private func playhead(w: Double) -> some View {
-        Rectangle().fill(Palette.accent).frame(width: 2)
-            .offset(x: x(editor.time, w) - 1)
-            .id("playhead")
-            .allowsHitTesting(false)
+        ZStack(alignment: .top) {
+            Rectangle().fill(Palette.accent).frame(width: 2)
+            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 6, bottomTrailingRadius: 6, topTrailingRadius: 3)
+                .fill(Palette.accent).frame(width: 12, height: 16)
+        }
+        .frame(width: 14)
+        .contentShape(Rectangle())
+        .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+        .gesture(scrub(w: w))
+        .offset(x: x(editor.time, w) - 7)
+        .id("playhead")
     }
 
-    private func row(_ l: Layer, w: Double) -> some View {
+    private func row(_ l: Layer, w: Double, cut: (from: UUID, kind: TransitionKind?)? = nil) -> some View {
         let selected = editor.selection == l.id, fps = editor.doc.fps
         let bar = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let tint = l.label > 0 ? labelColors[l.label] : Color(l.color)
@@ -354,12 +392,13 @@ struct TimelineView: View {
                     Divider()
                     Button(tr("Hapus"), role: .destructive) { editor.selection = l.id; editor.deleteSelected() }
                 }
-            handle(x: x(l.inPoint, w)).gesture(trim(l, w: w) { d, v in
+            handle(x: x(l.inPoint, w) - 4).gesture(trim(l, w: w) { d, v in
                 d.trimIn(to: min(v, d.outPoint - 1 / fps)) // media clips skip into their footage, like CapCut
             })
             handle(x: x(l.outPoint, w) - 8).gesture(trim(l, w: w, out: true) { d, v in
                 d.outPoint = max(min(v, d.media != nil ? d.maxOutPoint : .infinity), d.inPoint + 1 / fps)
             })
+            if let cut { cutButton(cut, to: l, w: w) }
             if selected {
                 ForEach(Array(l.keyTimes.enumerated()), id: \.offset) { _, kt in
                     Image(systemName: "diamond.fill").font(.system(size: 10)).foregroundStyle(.white)
@@ -368,6 +407,10 @@ struct TimelineView: View {
                         .contentShape(Rectangle())
                         .offset(x: x(kt, w) - 7)
                         .gesture(keyGesture(l, kt, w: w))
+                        .contextMenu {
+                            Button(tr("Hapus keyframe di sini")) { editor.deleteKeys(at: kt, layer: l.id) }
+                            Button(tr("Matikan semua animasi layer ini")) { editor.clearKeys(nil, layer: l.id) }
+                        }
                 }
             }
         }
@@ -402,8 +445,30 @@ struct TimelineView: View {
             .allowsHitTesting(false)
     }
 
+    /// One-click transition on the cut where this clip starts (CapCut-style); sits at the top of the row so trimming stays free below it.
+    private func cutButton(_ cut: (from: UUID, kind: TransitionKind?), to l: Layer, w: Double) -> some View {
+        Menu {
+            ForEach(TransitionKind.allCases, id: \.self) { k in
+                Button { editor.setTransition(k, from: cut.from, to: l.id) } label: {
+                    if cut.kind == k { Label(tr(k.label), systemImage: "checkmark") } else { Text(tr(k.label)) }
+                }
+            }
+            Divider()
+            Button(tr("Tanpa transisi")) { editor.setTransition(nil, from: cut.from, to: l.id) }.disabled(cut.kind == nil)
+        } label: {
+            Image(systemName: cut.kind == nil ? "plus" : "arrow.left.arrow.right").font(.system(size: 8, weight: .bold))
+                .foregroundStyle(cut.kind == nil ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(Palette.onAccent))
+                .frame(width: 16, height: 14)
+                .background(cut.kind == nil ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Palette.accentFill), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .offset(x: x(l.inPoint, w) - 8, y: -7)
+        .tip(cut.kind.map { tr("Transisi") + ": " + tr($0.label) } ?? tr("Tambah transisi di sambungan"))
+    }
+
     private func handle(x: Double) -> some View {
-        Color.white.opacity(0.001).frame(width: 8, height: rowHeight)
+        Color.white.opacity(0.001).frame(width: 12, height: rowHeight)
             .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
             .offset(x: x)
     }
@@ -442,7 +507,10 @@ struct TimelineView: View {
     private func keyGesture(_ l: Layer, _ kt: Double, w: Double) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
-                if keyDrag == nil || g.translation == .zero { keyDrag = (kt, kt); editor.beginGesture() }
+                if keyDrag == nil || g.translation == .zero {
+                    if keyDrag == nil { clickedAgain = editor.doc.snap(editor.time) == kt }
+                    keyDrag = (kt, kt); editor.beginGesture()
+                }
                 guard var drag = keyDrag else { return }
                 let raw = drag.orig + g.translation.width / w * editor.doc.duration
                 let to = NSEvent.modifierFlags.contains(.command) ? editor.doc.snap(raw)
@@ -459,7 +527,11 @@ struct TimelineView: View {
                 editor.playing = false
                 editor.time = drag.cur
             }
-            .onEnded { _ in keyDrag = nil; editor.endGesture() }
+            .onEnded { g in
+                keyDrag = nil; editor.endGesture()
+                if clickedAgain && abs(g.translation.width) < 3 { editor.deleteKeys(at: kt, layer: l.id) }
+                clickedAgain = false
+            }
     }
 }
 
